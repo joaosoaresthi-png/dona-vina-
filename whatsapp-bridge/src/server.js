@@ -555,8 +555,9 @@ app.get('/api/stores/:slug/couriers/runs', courierHandler(async (req, res) => {
     .sort((a, b) => Number(b.createdTimestamp || 0) - Number(a.createdTimestamp || 0))
     .map(order => ({
       key:order.key, id:order.id, status:order.status, customerName:order.customerName,
-      customerPhone:order.status === 'concluido' ? '' : order.customerPhone, address:order.address,
-      deliveryPoint:order.deliveryPoint, payment:order.payment, total:order.total, changeFor:order.changeFor,
+      customerPhone:order.status === 'entrega' ? order.customerPhone : '', address:order.address,
+      ...(order.status === 'entrega' ? { deliveryPoint:order.deliveryPoint } : {}),
+      payment:order.payment, total:order.total, changeFor:order.changeFor,
       items:(Array.isArray(order.items) ? order.items : []).filter(Boolean).map(({name, qty, optionsText, notes}) => ({name, qty, optionsText, notes}))
     }));
   res.json({ name:rider.name, storeName:store.name, storePoint:store.deliveryMapPin, storeAddress:store.address, runs });
