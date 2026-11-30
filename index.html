@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <style>
@@ -186,6 +188,11 @@
     .customer-product-price { color:var(--primary); font-weight:800; font-size:.83rem; white-space:nowrap; }
     .customer-product-old-price { color:var(--text-muted); font-size:.64rem; text-decoration:line-through; }
     .customer-product-add { margin-left:auto; width:25px; height:25px; flex:0 0 25px; border-radius:50%; display:grid; place-items:center; background:var(--primary); color:#fff; font-size:1.1rem; line-height:1; }
+    .delivery-neighborhood-map { height: clamp(320px, 55vh, 540px); border:1px solid var(--border); border-radius:14px; isolation:isolate; }
+    .delivery-map-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+    .delivery-zone-form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin-top:12px; }
+    .delivery-zone-form > div { flex:1 1 140px; }
+    .customer-footer-signature,.welcome-footer-signature { color:#94A3B8; font-size:.72rem; font-weight:600; text-align:center; padding:10px 8px 18px; }
     #cust-floating-cart { bottom:0; width:min(520px,100%); border-radius:12px 12px 0 0; background:#48B34F; box-shadow:0 -4px 16px rgba(15,23,42,.15); }
     @media (max-width:600px) {
       .store-banner { height:112px; }
@@ -354,8 +361,6 @@
       .pdv-switcher { width: 100%; }
       .pdv-switcher button { flex: 1; }
       .dispatch-order { padding: 12px; }
-      #pdv-view-logistics form[onsubmit="addDeliveryZone(event)"] { grid-template-columns: 1fr 1fr !important; }
-      #pdv-view-logistics form[onsubmit="addDeliveryZone(event)"] > button { grid-column: 1 / -1; }
     }
   </style>
 </head>
@@ -446,7 +451,7 @@
       <div class="manager-footer" style="margin-top:18px;">
         <button type="button" class="admin-access-fab" onclick="switchView('login')"><i data-lucide="lock" style="width:13px;height:13px;"></i> Painel Gestor</button>
       </div>
-      <div style="font-size:0.72rem;color:#94A3B8;font-weight:600;margin-top:10px;">Cardápio Digital • Acompanhamento em Tempo Real</div>
+      <div class="welcome-footer-signature">Cardápio Digital • Acompanhamento em Tempo Real · @joaosoarestech</div>
     </div>
   </div>
 
@@ -520,6 +525,7 @@
       <div class="manager-footer">
         <button type="button" class="admin-access-fab" onclick="switchView('login')"><i data-lucide="lock" style="width:14px;height:14px;"></i> Painel Gestor</button>
       </div>
+      <div class="customer-footer-signature">@joaosoarestech</div>
       <div id="cust-floating-cart" class="floating-cart-bar hidden" onclick="openCartDrawer()">
         <div style="display:flex;align-items:center;gap:10px;">
           <span id="cart-bar-count" class="cart-badge-count">0</span>
@@ -562,7 +568,6 @@
         <img id="admin-sidebar-logo" src="" alt="Logo" />
         <div class="sidebar-brand-info">
           <h4 id="admin-sidebar-name">Brava Burger & Grill</h4>
-          <div id="sidebar-firebase-badge" class="sidebar-connected hidden"><span class="pulse-dot"></span> <span>Firebase Conectado</span></div>
         </div>
       </div>
       <nav class="sidebar-nav">
@@ -594,6 +599,7 @@
       </nav>
       <div class="sidebar-footer">
         <button type="button" class="sidebar-btn-live" onclick="openStorePublicLink()"><i data-lucide="external-link" style="width:16px;height:16px;"></i> Abrir Cardápio da Loja</button>
+        <button type="button" class="sidebar-btn-live" onclick="openPanelSupport()"><i data-lucide="life-buoy" style="width:16px;height:16px;"></i> Suporte</button>
         <button type="button" class="sidebar-btn-logout" onclick="handleAdminLogout()"><i data-lucide="log-out" style="width:15px;height:15px;"></i> Sair do Painel</button>
       </div>
     </aside>
@@ -695,17 +701,32 @@
         </div>
         <div id="pdv-view-logistics" class="hidden">
           <div class="panel-card" style="margin-bottom:18px;">
-            <h3 style="font-size:1.08rem;font-weight:800;">Entrega por CEP e distância</h3>
-            <p style="font-size:.82rem;color:var(--text-muted);margin:4px 0 14px;">Associe cada faixa de CEP a uma distância em quilômetros e à respectiva taxa. A cobertura é conferida pelo CEP informado no checkout, sem usar bairros.</p>
-            <form onsubmit="addDeliveryZone(event)" style="display:grid;grid-template-columns:repeat(4,minmax(120px,1fr)) auto;gap:9px;align-items:end;margin-bottom:12px;">
-              <div><label class="form-label" for="delivery-zone-cep-start">CEP inicial</label><input id="delivery-zone-cep-start" type="text" class="form-input" inputmode="numeric" maxlength="9" oninput="formatCepInput(this)" required placeholder="83000-000" /></div>
-              <div><label class="form-label" for="delivery-zone-cep-end">CEP final</label><input id="delivery-zone-cep-end" type="text" class="form-input" inputmode="numeric" maxlength="9" oninput="formatCepInput(this)" required placeholder="83009-999" /></div>
-              <div><label class="form-label" for="delivery-zone-distance">Distância estimada (km)</label><input id="delivery-zone-distance" type="number" class="form-input" min="0.1" step="0.1" required placeholder="Ex.: 3" /></div>
-              <div><label class="form-label" for="delivery-zone-fee">Taxa (R$)</label><input id="delivery-zone-fee" type="number" class="form-input" min="0" step="0.01" required placeholder="Ex.: 6,00" /></div>
-              <button type="submit" class="btn btn-primary">Adicionar faixa</button>
+            <h3 style="font-size:1.08rem;font-weight:800;">Áreas de entrega</h3>
+            <p id="delivery-map-status" aria-live="polite" style="font-size:.82rem;color:var(--text-muted);margin:6px 0;"></p>
+            <div class="delivery-map-actions">
+              <button id="delivery-draw-btn" type="button" class="btn btn-primary btn-sm" onclick="beginDeliveryDrawing()" disabled>Desenhar área</button>
+              <button id="delivery-locate-btn" type="button" class="btn btn-outline btn-sm" onclick="centerDeliveryMapOnDevice()" disabled>Usar minha localização</button>
+              <button id="delivery-pin-btn" type="button" class="btn btn-outline btn-sm" onclick="beginDeliveryDrawing('pin')" disabled>Ajustar ponto da loja</button>
+              <button id="delivery-clear-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="clearDeliveryBoundary()">Redesenhar contorno</button>
+              <button id="delivery-undo-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="undoDeliveryPoint()">Desfazer ponto</button>
+              <button id="delivery-cancel-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="cancelDeliveryDrawing()">Cancelar</button>
+            </div>
+            <div id="pdv-delivery-map" class="delivery-neighborhood-map hidden" aria-label="Mapa das áreas de entrega"></div>
+            <form id="delivery-pin-form" class="delivery-zone-form hidden" onsubmit="saveDeliveryCoordinates(event)">
+              <div>
+                <label class="form-label" for="delivery-pin-coordinates">Coordenadas do imóvel</label>
+                <input id="delivery-pin-coordinates" class="form-input" type="text" maxlength="80" required autocomplete="off" placeholder="Latitude, longitude" aria-describedby="delivery-pin-help" />
+              </div>
+              <button id="delivery-pin-cep-btn" type="button" class="btn btn-outline btn-sm" onclick="centerDeliveryMapOnStoreCep()">Usar CEP cadastrado</button>
+              <button id="delivery-pin-save-btn" type="submit" class="btn btn-primary btn-sm">Salvar coordenadas</button>
+              <p id="delivery-pin-help" style="flex-basis:100%;font-size:.8rem;color:var(--text-muted);">Use o CEP cadastrado para aproximar o mapa e clique no imóvel para confirmar. Se já tiver as coordenadas exatas, cole-as aqui.</p>
             </form>
-            <p style="font-size:.76rem;color:var(--text-muted);">A distância cadastrada é uma estimativa atribuída à faixa de CEP. O cálculo de quilometragem real de rua exige geolocalização por serviço externo.</p>
-            <div id="pdv-delivery-zones"></div>
+            <form id="delivery-zone-form" class="delivery-zone-form hidden" onsubmit="saveDeliveryArea(event)">
+              <div><label class="form-label" for="delivery-neighborhood-name">Nome da área</label><input id="delivery-neighborhood-name" class="form-input" maxlength="80" required placeholder="Ex.: Carmem" /></div>
+              <div><label class="form-label" for="delivery-neighborhood-fee">Taxa (R$)</label><input id="delivery-neighborhood-fee" type="number" class="form-input" min="0" step="0.01" required /></div>
+              <button type="submit" class="btn btn-primary btn-sm">Salvar área</button>
+            </form>
+            <div id="pdv-delivery-zones" style="margin-top:12px;"></div>
           </div>
           <div class="logistics-layout">
             <div class="panel-card">
@@ -738,7 +759,7 @@
               <button type="button" class="btn btn-primary" onclick="openProductEditor()"><i data-lucide="plus" style="width:16px;height:16px;"></i> Novo Produto</button>
             </div>
           </div>
-          <div id="admin-products-list" class="products-grid"></div>
+          <div id="admin-products-list"></div>
         </div>
       </section>
 
@@ -787,8 +808,13 @@
               </div>
               <div style="margin-bottom:14px;padding:14px;background:#F8FAFC;border-radius:12px;border:1px solid var(--border);">
                 <div class="form-group"><label class="form-label">URL do serviço</label><input type="url" id="wa-api-url" class="form-input" placeholder="https://seu-servico.up.railway.app" /></div>
-                <small style="color:var(--text-muted);">A sessão e o número conectado pertencem a esta loja.</small>
+                <small style="color:var(--text-muted);">Cada linha mantém seu próprio QR Code e sessão.</small>
               </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="selectWhatsAppAccount('primary')">Linha 1 · <span id="wa-account-primary-state">DESCONECTADO</span></button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="selectWhatsAppAccount('secondary')">Linha 2 · <span id="wa-account-secondary-state">DESCONECTADO</span></button>
+              </div>
+              <div class="form-group"><label class="form-label" for="wa-session-account">Gerenciar linha</label><select id="wa-session-account" class="form-select" onchange="selectWhatsAppAccount(this.value)"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select></div>
               <div id="wa-qr-box" class="qr-box-container">
                 <strong style="font-size:1rem;color:#15803D;">Sessão WhatsApp Pronta!</strong>
                 <p style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;max-width:360px;">Clique em <strong>Exibir QR Code</strong> para gerar o QR da loja.</p>
@@ -796,7 +822,9 @@
               <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" onclick="saveWaSettings()">Salvar Conexão</button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="connectRailwayWhatsApp()">Exibir QR Code</button>
+                <button type="button" class="btn btn-outline btn-sm" style="color:#B91C1C;" onclick="disconnectRailwayWhatsApp()">Desconectar linha selecionada</button>
               </div>
+              <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label class="form-label" for="wa-default-account">Linha padrão para avisos, status e rotas</label><select id="wa-default-account" class="form-select" onchange="saveWaSettings()"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select><small style="color:var(--text-muted);">As duas linhas podem receber mensagens para o robô. Esta escolha define qual delas dispara os avisos.</small></div>
             </div>
             <div class="panel-card">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -895,6 +923,7 @@
               <div class="form-group"><label class="form-label">Nome do Estabelecimento</label><input type="text" id="set-name" class="form-input" required /></div>
               <div class="form-group"><label class="form-label">Subtítulo</label><input type="text" id="set-subtitle" class="form-input" /></div>
               <div class="form-group"><label class="form-label">WhatsApp da Loja (com DDD)</label><input type="text" id="set-phone" class="form-input" required /></div>
+              <div class="form-group"><label class="form-label">Bairro do estabelecimento (centro do mapa)</label><input type="text" id="set-store-neighborhood" class="form-input" placeholder="Ex.: São Marcos" /></div>
               <div class="form-group"><label class="form-label">Chave Pix</label><input type="text" id="set-pix" class="form-input" /></div>
               <div class="form-group"><label class="form-label">Tempo Entrega (ex: 35-50 min)</label><input type="text" id="set-eta" class="form-input" /></div>
               <div class="form-group"><label class="form-label">Tempo Retirada (ex: 25 min)</label><input type="text" id="set-pickup-eta" class="form-input" placeholder="25 min" /></div>
@@ -903,6 +932,7 @@
             </div>
               <div class="form-group"><label class="form-label">Endereço exato da loja (origem das rotas)</label><input type="text" id="set-address" class="form-input" placeholder="Rua, número, bairro, cidade e UF" /></div>
               <div class="form-group"><label class="form-label">CEP da loja</label><input type="text" id="set-store-cep" class="form-input" inputmode="numeric" maxlength="9" oninput="formatCepInput(this)" placeholder="00000-000" /></div>
+              <div id="master-support-setting" class="form-group hidden"><label class="form-label">WhatsApp de suporte (somente Master)</label><input type="tel" id="set-support-phone" class="form-input" inputmode="tel" placeholder="Ex.: 5541999999999" /><small style="color:var(--text-muted);">Esse número será usado pelo botão Suporte do painel desta loja.</small></div>
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
               <button type="submit" class="btn btn-primary">Salvar Configurações na Nuvem</button>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1065,16 +1095,29 @@
             <div style="padding:12px;border-radius:12px;background:#F8FAFC;color:var(--text-muted);font-size:.8rem;">Confira o número: as confirmações e atualizações serão enviadas para ele.</div>
           </section>
           <section id="cart-step-address" class="cart-step-panel" data-cart-step="address">
-            <div class="cart-step-title">Onde entregamos?</div><p class="cart-step-caption">A taxa aparece depois que você informa o bairro.</p>
+            <div class="cart-step-title">Onde entregamos?</div><p class="cart-step-caption">Preencha o endereço. Se a loja usar áreas no mapa, confirme também o imóvel.</p>
             <div id="cust-address-wrap" class="address-box-grid">
             <div style="font-size:0.78rem;font-weight:800;margin-bottom:8px;color:#334155;">Endereço Completo de Entrega</div>
-            <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-cep">CEP *</label><input type="text" id="cust-addr-cep" class="form-input" inputmode="numeric" autocomplete="postal-code" maxlength="9" oninput="formatCepInput(this);updateDeliveryQuote()" placeholder="00000-000" /></div>
+            <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-cep">CEP *</label><input type="text" id="cust-addr-cep" class="form-input" inputmode="numeric" autocomplete="postal-code" maxlength="9" oninput="handleCustomerCepInput(this)" onblur="lookupCustomerCep()" placeholder="00000-000" /></div>
             <div style="display:grid;grid-template-columns:2fr 0.8fr;gap:8px;margin-bottom:8px;">
               <div><label class="form-label">Rua / Avenida *</label><input type="text" id="cust-addr-street" class="form-input" oninput="updateDeliveryQuote()" placeholder="Digite a rua ou avenida" /></div>
               <div><label class="form-label">Número *</label><input type="text" id="cust-addr-number" class="form-input" oninput="updateDeliveryQuote()" placeholder="Número do imóvel" /></div>
             </div>
+            <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-neighborhood">Bairro *</label><input type="text" id="cust-addr-neighborhood" class="form-input" autocomplete="address-level3" oninput="updateDeliveryQuote()" placeholder="Bairro de entrega" /></div>
             <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-complement">Complemento / Apto</label><input type="text" id="cust-addr-complement" class="form-input" placeholder="Casa 2, Bloco B..." /></div>
             <div><label class="form-label">Ponto de Referência</label><input type="text" id="cust-addr-reference" class="form-input" placeholder="Próximo ao mercado / portão preto..." /></div>
+            <div id="cust-delivery-pin-section" class="hidden" style="margin-top:12px;">
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="openCustomerDeliveryMap(true)">Estou no endereço de entrega</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openCustomerDeliveryMap()">Marcar manualmente</button>
+              </div>
+              <div id="cust-delivery-map-panel" class="hidden" style="margin-top:8px;">
+                <p style="font-size:.78rem;margin-bottom:6px;">Arraste ou aproxime o mapa, toque na entrada do imóvel e confirme o ponto.</p>
+                <p id="cust-delivery-map-status" aria-live="polite" style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;"></p>
+                <div id="cust-delivery-map" class="delivery-neighborhood-map" style="height:280px;" aria-label="Mapa para marcar o imóvel"></div>
+                <button id="cust-delivery-confirm-pin" type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="confirmCustomerDeliveryPin()" disabled>Confirmar ponto de entrega</button>
+              </div>
+            </div>
             <p id="cust-delivery-quote-message" aria-live="polite" style="font-size:.8rem;color:var(--text-muted);margin-top:9px;">Informe rua, número e bairro para consultar a taxa de entrega.</p>
             </div>
             <div class="cart-checkout-summary" style="margin-top:14px;"><div style="display:flex;justify-content:space-between;font-weight:800;"><span>Taxa de entrega</span><span id="checkout-fee-address">Aguardando endereço</span></div><p id="checkout-fee-hint" style="font-size:.78rem;color:var(--text-muted);margin-top:5px;">Informe rua, número e bairro para consultar a taxa.</p></div>
@@ -1207,6 +1250,9 @@
         eta: "35 - 50 min",
         pickupEta: "25 min",
         deliveryFee: 6.00,
+        storeNeighborhood: "",
+        deliveryNeighborhoods: [],
+        supportPhone: "",
         freeDeliveryAbove: 80.00,
         pixKey: "",
         primaryColor: "#EA1D2C",
@@ -1235,6 +1281,7 @@
         ],
         whatsapp: {
           provider: "railway_bridge", apiUrl: "https://dona-vina-production.up.railway.app",
+          defaultAccount: "primary",
           tplConfirmacao: "Olá {cliente}! ✅ Recebemos seu pedido *{pedido}*!\n\n*Itens:* {itens}\n*Total:* {total}\n*Previsão:* {tempo}. Já vamos preparar!",
           tplPreparo: "Olá {cliente}! Seu pedido {pedido} foi ACEITO! 🍔 Já está em preparo. Tempo estimado: {tempo}.",
           tplPronto: "Olá {cliente}! Seu pedido {pedido} está pronto para sair. 🍔",
@@ -1274,14 +1321,28 @@
     let editorGroupsDraft = [];
     let draggingCategoryId = null;
     let pointerCategoryDrag = null;
+    let selectedWhatsAppAccount = "primary";
+    const waAccountStates = { primary: "disconnected", secondary: "disconnected" };
     window.currentStore = currentStore;
 
     const isMasterUser = () => Boolean(currentUser && (currentUser.email || "").toLowerCase() === MASTER_EMAIL.toLowerCase());
     const syncMasterMenuVisibility = () => {
       const master = isMasterUser();
       document.getElementById("nav-saas-master").classList.toggle("hidden", !master);
-      document.getElementById("sidebar-firebase-badge").classList.toggle("hidden", !master);
+      document.getElementById("master-support-setting")?.classList.toggle("hidden", !master);
     };
+    function openPanelSupport() {
+      const phone = normalizeWhatsAppPhone(currentStore.supportPhone);
+      if (/^55\d{10,11}$/.test(phone)) {
+        window.open("https://wa.me/" + phone + "?text=" + encodeURIComponent("Olá! Preciso de suporte."), "_blank", "noopener,noreferrer");
+      } else if (isMasterUser()) {
+        switchAdminTab("settings");
+        document.getElementById("set-support-phone").focus();
+        showToast("Cadastre o número de suporte e salve as configurações.", "info");
+      } else {
+        showToast("O WhatsApp de suporte ainda não foi configurado pelo administrador.", "warning");
+      }
+    }
     const syncUrlSlug = (slug, keepPainel = false) => {
       try {
         const url = new URL(window.location.href);
@@ -1362,6 +1423,71 @@
       input.value = digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
     }
 
+    const cepRequests = new Map();
+    function geographicPoint(latitude, longitude) {
+      if (latitude == null || longitude == null || String(latitude).trim() === "" || String(longitude).trim() === "") return null;
+      const lat = Number(latitude), lng = Number(longitude);
+      return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat, lng } : null;
+    }
+    function locateCep(cep) {
+      if (!cepRequests.has(cep)) {
+        const request = fetch("https://brasilapi.com.br/api/cep/v2/" + cep, { signal: AbortSignal.timeout(9000) })
+          .then(response => {
+            if (!response.ok) throw new Error("CEP indisponível");
+            return response.json();
+          })
+          .then(data => {
+            const coordinates = data.location?.coordinates;
+            return { ...data, point: geographicPoint(coordinates?.latitude, coordinates?.longitude) };
+          })
+          .catch(error => { cepRequests.delete(cep); throw error; });
+        cepRequests.set(cep, request);
+      }
+      return cepRequests.get(cep);
+    }
+
+    let customerLocation;
+    function handleCustomerCepInput(input) {
+      formatCepInput(input);
+      if (customerLocation?.cep !== normalizeCep(input.value)) {
+        for (const id of ["cust-addr-street", "cust-addr-neighborhood"]) {
+          const field = document.getElementById(id);
+          if (field.value === field.dataset.fromCep) field.value = "";
+          delete field.dataset.fromCep;
+        }
+        input.dataset.locality = "";
+        customerLocation = null;
+      }
+      updateDeliveryQuote();
+      if (normalizeCep(input.value).length === 8) void lookupCustomerCep();
+    }
+    async function lookupCustomerCep() {
+      const input = document.getElementById("cust-addr-cep");
+      const cep = normalizeCep(input.value);
+      if (cep.length !== 8) return;
+      if (customerLocation?.cep === cep && customerLocation.status !== "failed") return customerLocation.promise;
+      const lookup = { cep, status:"loading", point:null };
+      customerLocation = lookup;
+      lookup.promise = (async () => {
+        const data = await locateCep(cep).catch(() => null);
+        const address = data || await fetch("https://viacep.com.br/ws/" + cep + "/json/", { signal: AbortSignal.timeout(5000) })
+          .then(response => response.ok ? response.json() : null).catch(() => null);
+        if (customerLocation !== lookup || normalizeCep(input.value) !== cep) return;
+        lookup.point = data?.point || null;
+        lookup.status = lookup.point ? "ready" : data ? "no-point" : "failed";
+        if (address && !address.erro) {
+          for (const [id, value] of [["cust-addr-street", address.street || address.logradouro], ["cust-addr-neighborhood", address.neighborhood || address.bairro]]) {
+            const field = document.getElementById(id);
+            if (value && !field.value.trim()) field.dataset.fromCep = field.value = value;
+          }
+          input.dataset.locality = [address.city || address.localidade, address.state || address.uf].filter(Boolean).join(" - ");
+        }
+        updateDeliveryQuote();
+      })();
+      updateDeliveryQuote();
+      return lookup.promise;
+    }
+
     function normalizeStoreMenu(store) {
       const categories = (Array.isArray(store.categories) ? store.categories : []).map((category, index) => {
         const name = String(category.name || category.title || category.label || "").trim();
@@ -1414,7 +1540,8 @@
       const complement = (document.getElementById(`${prefix}-addr-complement`)?.value || "").trim();
       const reference = (document.getElementById(`${prefix}-addr-reference`)?.value || "").trim();
       if (!street) return "";
-      let line = `${street}${number ? ", nº " + number : ""}${neighborhood ? " - Bairro: " + neighborhood : ""}${normalizeCep(cep).length === 8 ? " · CEP " + formatCep(cep) : ""}`;
+      const locality = document.getElementById(`${prefix}-addr-cep`)?.dataset.locality || "";
+      let line = `${street}${number ? ", nº " + number : ""}${neighborhood ? " - Bairro: " + neighborhood : ""}${locality ? ` - ${locality}` : ""}${normalizeCep(cep).length === 8 ? " · CEP " + formatCep(cep) : ""}`;
       if (complement) line += ` (${complement})`;
       if (reference) line += ` | Ref: ${reference}`;
       return line;
@@ -1995,7 +2122,7 @@
       else if (cartCheckoutStep === "address") setCartCheckoutStep("contact");
       else if (cartCheckoutStep === "contact") setCartCheckoutStep("cart");
     }
-    function advanceCartCheckout() {
+    async function advanceCartCheckout() {
       if (cartCheckoutStep === "cart") { setCartCheckoutStep("contact"); return; }
       if (cartCheckoutStep === "contact") {
         const name = document.getElementById("cust-order-name").value.trim();
@@ -2007,8 +2134,8 @@
       }
       if (cartCheckoutStep === "address") {
         const zone = findCustomerDeliveryZone();
-        if (!customerAddressReady()) { showToast("Informe CEP válido, rua e número.", "warning"); return; }
-        if (!zone) { showToast("Esse CEP não está em uma faixa atendida. Confira ou escolha retirada.", "warning"); return; }
+        if (!customerAddressReady()) { showToast("Informe CEP, rua, número e bairro.", "warning"); return; }
+        if (!zone) { showToast(deliveryCoverageMessage(), "warning"); return; }
         setCartCheckoutStep("payment"); return;
       }
       finalizeCustomerOrder();
@@ -2036,11 +2163,23 @@
     }
 
     function customerAddressReady() {
-      return Boolean(normalizeCep(document.getElementById("cust-addr-cep")?.value).length === 8 && document.getElementById("cust-addr-street")?.value.trim() && document.getElementById("cust-addr-number")?.value.trim());
+      return Boolean(normalizeCep(document.getElementById("cust-addr-cep")?.value).length === 8 && document.getElementById("cust-addr-street")?.value.trim() && document.getElementById("cust-addr-number")?.value.trim() && document.getElementById("cust-addr-neighborhood")?.value.trim());
     }
 
     function findCustomerDeliveryZone() {
       if (!customerAddressReady()) return null;
+      if (geographicDeliveryEnabled()) {
+        const point = customerDeliveryPoint();
+        if (!point) return null;
+        // If areas overlap or share an edge, use the lowest applicable fee.
+        const matches = (currentStore.deliveryNeighborhoods || []).filter(zone => zone.boundary?.length >= 3 && pointInDeliveryArea(point, zone.boundary));
+        const area = matches.sort((first, second) => first.fee - second.fee)[0];
+        return area ? { ...area, deliveryType: "neighborhood" } : null;
+      }
+      const neighborhood = normalizeCategoryKey(document.getElementById("cust-addr-neighborhood").value);
+      const neighborhoodZone = (currentStore.deliveryNeighborhoods || []).find(zone => normalizeCategoryKey(zone.name) === neighborhood);
+      if (neighborhoodZone) return { ...neighborhoodZone, deliveryType: "neighborhood" };
+      if ((currentStore.deliveryNeighborhoods || []).length) return null;
       const cep = Number(normalizeCep(document.getElementById("cust-addr-cep").value));
       return (currentStore.deliveryZones || []).find(zone => {
         const start = normalizeCep(zone.cepStart), end = normalizeCep(zone.cepEnd);
@@ -2048,6 +2187,73 @@
       }) || null;
     }
 
+    let customerMap, customerMapMarker, customerDeliveryDraft, customerDeliveryPin;
+    let customerMapRequest = 0;
+    function customerDeliveryAddressKey() {
+      return JSON.stringify([currentSlug, normalizeCep(document.getElementById("cust-addr-cep").value),
+        ...["street", "number", "neighborhood"].map(field => normalizeCategoryKey(document.getElementById("cust-addr-" + field).value))]);
+    }
+    function customerDeliveryPoint() {
+      return customerDeliveryPin?.key === customerDeliveryAddressKey() ? customerDeliveryPin.point : null;
+    }
+    function markCustomerDeliveryPoint(point, key) {
+      customerDeliveryPin = null;
+      customerDeliveryDraft = { key, point };
+      customerMapMarker?.remove();
+      customerMapMarker = window.L.marker(point, { interactive:false }).addTo(customerMap);
+      updateDeliveryQuote();
+    }
+    async function openCustomerDeliveryMap(useDeviceLocation = false) {
+      if (!customerAddressReady()) { showToast("Informe CEP, rua, número e bairro antes de marcar o imóvel.", "warning"); return; }
+      const leaflet = window.L;
+      if (!leaflet) { showToast("Não foi possível carregar o mapa. Atualize a página ou escolha retirada.", "warning"); return; }
+      const key = customerDeliveryAddressKey();
+      const request = ++customerMapRequest;
+      const panel = document.getElementById("cust-delivery-map-panel");
+      const status = document.getElementById("cust-delivery-map-status");
+      status.textContent = useDeviceLocation ? "Buscando a posição do aparelho. Permita o acesso à localização." : "";
+      panel.classList.remove("hidden");
+      if (!customerMap) {
+        customerMap = leaflet.map("cust-delivery-map");
+        leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).addTo(customerMap);
+        customerMap.on("click", ({ latlng }) => {
+          const point = geographicPoint(latlng.lat, latlng.lng);
+          if (!point || !customerAddressReady()) return;
+          ++customerMapRequest;
+          status.textContent = "Ponto marcado. Confira se ele está na entrada.";
+          markCustomerDeliveryPoint(point, customerDeliveryAddressKey());
+        });
+      }
+      customerMap.invalidateSize({ pan:false });
+      const saved = customerDeliveryPoint();
+      const draft = customerDeliveryDraft?.key === key ? customerDeliveryDraft.point : null;
+      const coverage = (currentStore.deliveryNeighborhoods || []).flatMap(zone => zone.boundary || []);
+      const reference = storeDeliveryPoint() || customerLocation?.point;
+      if (draft || saved) customerMap.setView(draft || saved, 17);
+      else if (coverage.length >= 3) customerMap.fitBounds(coverage, { maxZoom:16, padding:[18,18] });
+      else customerMap.setView(reference || [-14.24, -51.93], reference ? 14 : 4);
+      updateDeliveryQuote();
+      if (!useDeviceLocation) return;
+
+      const location = await locateDeliveryDevice();
+      if (request !== customerMapRequest || key !== customerDeliveryAddressKey() || !panel.offsetParent || cartCheckoutStep !== "address") return;
+      if (!location || location.accuracy > 35) {
+        status.textContent = "O aparelho não forneceu uma posição com precisão suficiente. Marque a entrada do imóvel no mapa.";
+        return;
+      }
+      customerMap.setView(location.point, 18);
+      markCustomerDeliveryPoint(location.point, key);
+      status.textContent = "Marcador na posição do aparelho. Margem estimada de " + Math.ceil(location.accuracy) + " m. Ajuste até a entrada, se precisar.";
+    }
+    function confirmCustomerDeliveryPin() {
+      if (!customerAddressReady() || customerDeliveryDraft?.key !== customerDeliveryAddressKey()) return;
+      ++customerMapRequest;
+      customerDeliveryPin = customerDeliveryDraft;
+      document.getElementById("cust-delivery-map-panel").classList.add("hidden");
+      updateDeliveryQuote();
+    }
     function updateDeliveryQuote() { renderCartDrawer(); }
 
     function renderCartDrawer() {
@@ -2083,13 +2289,22 @@
       setCartCheckoutStep(cartCheckoutStep);
       toggleCustPaymentInfo();
       const { subtotal, fee, discount, total, zone } = calcCartTotals();
+      const pointSection = document.getElementById("cust-delivery-pin-section");
+      pointSection.classList.toggle("hidden", cartDeliveryMode !== "delivery" || !geographicDeliveryEnabled());
+      const addressKey = customerDeliveryAddressKey();
+      if (customerDeliveryDraft?.key !== addressKey) {
+        customerDeliveryDraft = null;
+        customerMapMarker?.remove();
+        customerMapMarker = null;
+      }
+      if (customerDeliveryPin?.key !== addressKey) customerDeliveryPin = null;
+      document.getElementById("cust-delivery-confirm-pin").disabled = !customerDeliveryDraft;
       const quoteMessage = document.getElementById("cust-delivery-quote-message");
       if (quoteMessage) {
         if (cartDeliveryMode === "pickup") quoteMessage.textContent = "Retirada no local sem taxa de entrega.";
-        else if (!customerAddressReady()) quoteMessage.textContent = "Informe CEP, rua e número para consultar a taxa de entrega.";
-        else if (!(currentStore.deliveryZones || []).some(z => z.cepStart && z.cepEnd)) quoteMessage.textContent = "A loja ainda não cadastrou faixas de CEP e distância.";
-        else if (fee === null) quoteMessage.textContent = `O CEP ${formatCep(document.getElementById("cust-addr-cep").value)} não está em uma faixa atendida. Escolha retirada ou confirme com a loja.`;
-        else quoteMessage.textContent = `Distância estimada cadastrada: ${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km · entrega ${formatBRL(fee)}.`;
+        else if (!customerAddressReady()) quoteMessage.textContent = "Informe CEP, rua, número e bairro para consultar a taxa de entrega.";
+        else if (fee === null) quoteMessage.textContent = deliveryCoverageMessage();
+        else quoteMessage.textContent = zone.deliveryType === "neighborhood" ? `Bairro ${zone.name} atendido · taxa ${formatBRL(fee)}.` : `Faixa de CEP atendida · taxa ${formatBRL(fee)}.`;
       }
       document.getElementById("checkout-sub").textContent = formatBRL(subtotal);
       document.getElementById("checkout-fee").textContent = fee === null ? "Preencha o endereço" : fee === 0 ? "Grátis" : formatBRL(fee);
@@ -2102,7 +2317,7 @@
       document.getElementById("checkout-disc-payment").textContent = "- " + formatBRL(discount);
       document.getElementById("checkout-total-payment").textContent = total === null ? "—" : formatBRL(total);
       const paymentAddress = cartDeliveryMode === "pickup" ? "Retirada no balcão" : customerAddressReady() ? buildFormattedAddress("cust") : "Endereço ainda não informado";
-      const distanceSummary = cartDeliveryMode === "delivery" && zone ? `Estimativa: ${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km` : "";
+      const distanceSummary = cartDeliveryMode === "delivery" && (zone?.distanceKm || zone?.maxKm) ? `Estimativa: ${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km` : "";
       document.getElementById("checkout-address-payment").textContent = [paymentAddress, distanceSummary].filter(Boolean).join(" · ");
     }
     function changeCustomerCartQty(idx, delta) { const item = customerCart[idx]; if (!item) return; item.qty += delta; if (item.qty < 1) customerCart.splice(idx, 1); updateFloatingCartBar(); renderCartDrawer(); }
@@ -2120,11 +2335,12 @@
       const changeFor = payment === "Dinheiro" ? Number(document.getElementById("cust-order-change").value || 0) : 0;
       if (!name || !phone) { showToast("Preencha seu nome e WhatsApp.", "warning"); return; }
       if (!/^55\d{10,11}$/.test(phone)) { showToast("Informe um WhatsApp válido com DDD.", "warning"); return; }
-      if (cartDeliveryMode === "delivery" && (cep.length !== 8 || !street || !number)) {
-        showToast("Informe um CEP válido, rua e número para entrega.", "warning"); return;
+      const neighborhood = document.getElementById("cust-addr-neighborhood").value.trim();
+      if (cartDeliveryMode === "delivery" && (cep.length !== 8 || !street || !number || !neighborhood)) {
+        showToast("Informe CEP, rua, número e bairro para entrega.", "warning"); return;
       }
       const zone = cartDeliveryMode === "delivery" ? findCustomerDeliveryZone() : null;
-      if (cartDeliveryMode === "delivery" && !zone) { showToast("A loja não atende esse CEP. Escolha retirada ou fale com a loja.", "warning"); return; }
+      if (cartDeliveryMode === "delivery" && !zone) { showToast(deliveryCoverageMessage(), "warning"); return; }
 
       localStorage.setItem("last_customer_whatsapp", phone);
       const fullAddress = cartDeliveryMode === "delivery" ? buildFormattedAddress("cust") : "Retirada no Balcão";
@@ -2133,8 +2349,9 @@
       const newOrder = {
         id: "PED-" + Math.floor(1000 + Math.random() * 9000),
         customerName: name, customerPhone: phone, type: cartDeliveryMode,
-        address: fullAddress, deliveryCep: zone ? formatCep(cep) : "",
-        deliveryDistanceKm: zone ? Number(zone.distanceKm || zone.maxKm) : 0, deliveryRadiusKm: zone ? Number(zone.distanceKm || zone.maxKm) : 0,
+        address: fullAddress, deliveryCep: zone ? formatCep(cep) : "", deliveryNeighborhood: zone?.name || neighborhood,
+        ...(cartDeliveryMode === "delivery" && customerDeliveryPoint() ? { deliveryPoint:customerDeliveryPoint() } : {}),
+        deliveryDistanceKm: zone ? Number(zone.distanceKm || zone.maxKm || 0) : 0, deliveryRadiusKm: zone ? Number(zone.distanceKm || zone.maxKm || 0) : 0,
         payment, changeFor, items: structuredClone(customerCart), subtotal, fee, discount, total,
         status: "novo", createdAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
         createdTimestamp: Date.now()
@@ -2157,7 +2374,9 @@
         } else {
           await dispatchWhatsAppMessage(newOrder.customerPhone, formatTemplateMessage(currentStore.whatsapp?.tplConfirmacao, newOrder), true);
         }
-        customerCart = []; appliedCoupon = null; updateFloatingCartBar();
+        customerCart = []; appliedCoupon = null; customerDeliveryDraft = null; customerDeliveryPin = null;
+        document.getElementById("cust-delivery-map-panel").classList.add("hidden");
+        updateFloatingCartBar();
         document.getElementById("cart-items-list").innerHTML = "";
         document.getElementById("cart-checkout-fields").classList.add("hidden");
         document.getElementById("cart-drawer-footer").classList.add("hidden");
@@ -2259,15 +2478,18 @@
       const zonesList = document.getElementById("pdv-delivery-zones");
       if (!queue || !riderList || !zonesList) return;
       const deliveryZones = Array.isArray(currentStore.deliveryZones) ? currentStore.deliveryZones : [];
-      zonesList.innerHTML = deliveryZones.length ? deliveryZones.slice().sort((a, b) => Number(a.distanceKm || a.maxKm) - Number(b.distanceKm || b.maxKm)).map(zone => {
-        const start = normalizeCep(zone.cepStart), end = normalizeCep(zone.cepEnd);
-        const hasCepRange = start.length === 8 && end.length === 8;
-        const label = hasCepRange
-          ? `${formatCep(start)}–${formatCep(end)} · distância estimada ${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km`
-          : `Faixa antiga por bairro (${(zone.neighborhoods || []).join(", ") || "sem CEP cadastrado"}) · recadastre por CEP`;
-        const title = hasCepRange ? `${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km · ${formatBRL(zone.fee)}` : `${formatBRL(zone.fee)} · migração necessária`;
-        return `<div class="rider-row"><div><strong>${title}</strong><div style="font-size:.78rem;color:var(--text-muted);">${label}</div></div><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" onclick="removeDeliveryZone('${zone.id}')">Remover</button></div>`;
-      }).join("") : `<div class="logistics-empty">Nenhuma faixa cadastrada. Cadastre CEPs e distâncias para aceitar pedidos com entrega.</div>`;
+      void renderDeliveryNeighborhoodMap();
+      const areas = currentStore.deliveryNeighborhoods || [];
+      const neighborhoodRows = areas.map((zone, index) => {
+        const drawn = zone.boundary?.length >= 3;
+        const label = drawn ? "Editar área" : "Demarcar no mapa";
+        return '<div class="rider-row"><div><strong>' + escapeHtml(zone.name) + '</strong><div>' + formatBRL(zone.fee) +
+          (drawn ? '' : ' · Sem demarcação') + '</div></div><div class="delivery-map-actions">' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="beginDeliveryDrawing(' + index + ')">' + label + '</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" onclick="removeDeliveryNeighborhood(' + index + ')">Remover</button></div></div>';
+      }).join("");
+      const legacyRows = deliveryZones.length ? `<details><summary style="cursor:pointer;color:var(--text-muted);font-size:.8rem;">Faixas antigas por CEP (mantidas para compatibilidade)</summary>${deliveryZones.map(zone => `<div class="rider-row"><div><strong>${formatBRL(zone.fee)}</strong><div style="font-size:.78rem;color:var(--text-muted);">${formatCep(zone.cepStart)}–${formatCep(zone.cepEnd)}</div></div><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" onclick="removeDeliveryZone('${zone.id}')">Remover</button></div>`).join("")}</details>` : "";
+      zonesList.innerHTML = neighborhoodRows + legacyRows;
       const ready = currentOrders.filter(o => o.status === "pronto" && o.type === "delivery");
       const riders = Array.isArray(currentStore.motoboys) ? currentStore.motoboys : [];
       const count = document.getElementById("pdv-ready-count");
@@ -2293,25 +2515,310 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    async function addDeliveryZone(event) {
+    function geographicDeliveryEnabled() {
+      return currentStore.deliveryAreaMode === "map";
+    }
+    function verifiedStoreAddressPoint(store) {
+      // Reference from the map for this street and building number. The CEP covers other addresses.
+      const address = normalizeCategoryKey(store.address);
+      if (normalizeCep(store.storeCep) === "83091002" &&
+          /\bantonio singer[\s,]+(?:n[º°o.]?\s*)?5385\b/.test(address) &&
+          address.includes("campo largo da roseira") && address.includes("sao jose dos pinhais")) {
+        return { lat:-25.65589, lng:-49.186414 };
+      }
+      return null;
+    }
+    function storeDeliveryPoint(store = currentStore) {
+      const pin = store.deliveryMapPin;
+      const saved = pin?.cep === normalizeCep(store.storeCep) ? geographicPoint(pin.lat, pin.lng) : null;
+      return saved || verifiedStoreAddressPoint(store);
+    }
+    function deliveryCoverageMessage() {
+      if (!geographicDeliveryEnabled()) return "O endereço não corresponde à cobertura cadastrada. Confira os dados ou escolha retirada.";
+      if (!(currentStore.deliveryNeighborhoods || []).some(zone => zone.boundary?.length >= 3)) return "A loja ainda não tem áreas de entrega no mapa.";
+      if (!customerDeliveryPoint()) return "Marque e confirme o imóvel no mapa para calcular a taxa.";
+      return "O ponto confirmado está fora da área de entrega. Confira o endereço ou escolha retirada.";
+    }
+    function pointInDeliveryArea(point, vertices) {
+      let inside = false;
+      for (let i = 0, previous = vertices.length - 1; i < vertices.length; previous = i++) {
+        const a = vertices[previous], b = vertices[i];
+        const dx = b.lng - a.lng, dy = b.lat - a.lat;
+        const x = point.lng - a.lng, y = point.lat - a.lat;
+        if (Math.abs(dx * y - dy * x) < 1e-12 &&
+            point.lng >= Math.min(a.lng, b.lng) && point.lng <= Math.max(a.lng, b.lng) &&
+            point.lat >= Math.min(a.lat, b.lat) && point.lat <= Math.max(a.lat, b.lat)) return true;
+        if ((a.lat > point.lat) !== (b.lat > point.lat) && point.lng < a.lng + dx * y / dy) inside = !inside;
+      }
+      return inside;
+    }
+
+    let logisticsMap, areaLayers, deviceAccuracyCircle;
+    let mapStoreKey = "", mapCenterKey = "", drawing = null, tileFailure = false, mapRenderVersion = 0;
+    let deviceLocationRequest;
+    function locateDeliveryDevice() {
+      if (!navigator.geolocation) return Promise.resolve(null);
+      if (!deviceLocationRequest) {
+        deviceLocationRequest = new Promise(resolve => {
+          // Include time spent waiting for browser permission.
+          const deadline = setTimeout(() => resolve(null), 7000);
+          navigator.geolocation.getCurrentPosition(({ coords }) => {
+            clearTimeout(deadline);
+            const point = geographicPoint(coords.latitude, coords.longitude);
+            resolve(point && Number.isFinite(coords.accuracy) && coords.accuracy > 0
+              ? { point, accuracy:coords.accuracy }
+              : null);
+          }, () => {
+            clearTimeout(deadline);
+            resolve(null);
+          }, { enableHighAccuracy:true, timeout:6500, maximumAge:0 });
+        }).catch(() => null).finally(() => { deviceLocationRequest = null; });
+      }
+      return deviceLocationRequest;
+    }
+    async function centerDeliveryMapOnDevice() {
+      if (!logisticsMap || !mapCenterKey || drawing) return;
+      const key = mapStoreKey;
+      const location = await locateDeliveryDevice();
+      if (key !== currentSlug + ":" + normalizeCep(currentStore.storeCep) || drawing || !document.getElementById("delivery-map-status").offsetParent) return;
+      if (!location) {
+        showToast("Não foi possível obter sua localização. Confira a permissão do navegador ou ajuste o ponto no mapa.", "warning");
+        return;
+      }
+      if (location.accuracy > 1000) {
+        showToast("A localização do aparelho tem margem superior a 1 km. Use o mapa para marcar o endereço da loja.", "warning");
+        return;
+      }
+      deviceAccuracyCircle?.remove();
+      deviceAccuracyCircle = window.L.circle(location.point, {
+        radius:location.accuracy, color:"#2563eb", weight:1, fillOpacity:.12, interactive:false
+      }).addTo(logisticsMap);
+      logisticsMap.fitBounds(deviceAccuracyCircle.getBounds(), { maxZoom:17, padding:[24,24] });
+      showToast("Margem estimada: " + Math.ceil(location.accuracy) + " m. Confira o endereço antes de salvar o ponto.", "info");
+    }
+    async function renderDeliveryNeighborhoodMap() {
+      const container = document.getElementById("pdv-delivery-map");
+      const status = document.getElementById("delivery-map-status");
+      const version = ++mapRenderVersion;
+      if (!status.offsetParent) return;
+      const slug = currentSlug, cep = normalizeCep(currentStore.storeCep);
+      const key = slug + ":" + cep;
+      if (key !== mapStoreKey) {
+        mapStoreKey = key;
+        mapCenterKey = "";
+        drawing = null;
+        deviceAccuracyCircle?.remove();
+        deviceAccuracyCircle = null;
+      }
+      const address = String(currentStore.address || "").trim();
+      const canOpenMap = cep.length === 8 || Boolean(address);
+      const leaflet = window.L;
+      container.classList.toggle("hidden", !canOpenMap || !leaflet);
+      updateDeliveryDrawingControls();
+      if (!canOpenMap || !leaflet) {
+        status.textContent = canOpenMap ? "Não foi possível carregar o mapa. Atualize a página e tente novamente." : "Salve o endereço ou o CEP da loja em Configurações da Loja para abrir o mapa.";
+        return;
+      }
+      const savedPoint = storeDeliveryPoint();
+      if (!mapCenterKey) status.textContent = "Localizando a região da loja…";
+      const point = savedPoint || (cep.length === 8 ? (await locateCep(cep).catch(() => null))?.point : null);
+      if (version !== mapRenderVersion || currentSlug !== slug || !status.offsetParent) return;
+      const centerKey = key + ":" + (savedPoint ? "pin" : "cep") + (point ? ":" + point.lat + ":" + point.lng : "");
+      if (!logisticsMap) {
+        logisticsMap = leaflet.map(container);
+        leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }).on("tileerror", () => {
+          tileFailure = true;
+          status.textContent = "Algumas ruas do mapa não carregaram. Aguarde ou atualize a página antes de demarcar.";
+        }).addTo(logisticsMap);
+        areaLayers = leaflet.layerGroup().addTo(logisticsMap);
+        logisticsMap.on("click", handleDeliveryMapClick);
+      }
+      logisticsMap.invalidateSize({ pan:false });
+      if (centerKey !== mapCenterKey) {
+        logisticsMap.setView(point || [-14.24, -51.93], point ? (savedPoint ? 16 : 14) : 4);
+        mapCenterKey = centerKey;
+      }
+      areaLayers.clearLayers();
+      if (point) leaflet.circleMarker(point, { radius:8, color:"#fff", weight:2, fillColor:savedPoint ? "#2563eb" : "#64748b", fillOpacity:1, interactive:false }).addTo(areaLayers);
+      for (const [index, zone] of (currentStore.deliveryNeighborhoods || []).entries()) {
+        if (!(zone.boundary?.length >= 3) || drawing?.index === index) continue;
+        const label = document.createElement("span");
+        label.textContent = zone.name + " · " + formatBRL(zone.fee);
+        leaflet.polygon(zone.boundary, { color:"#15803d", fillOpacity:.22, interactive:!drawing })
+          .bindTooltip(label).on("click", () => beginDeliveryDrawing(index)).addTo(areaLayers);
+      }
+      if (drawing?.points.length) {
+        const points = drawing.points;
+        if (points.length >= 3) leaflet.polygon(points, { color:"#2563eb", interactive:false }).addTo(areaLayers);
+        else leaflet.polyline(points, { color:"#2563eb", interactive:false }).addTo(areaLayers);
+        for (const vertex of points) leaflet.circleMarker(vertex, { radius:4, interactive:false }).addTo(areaLayers);
+      }
+      updateDeliveryDrawingControls();
+      status.textContent = drawing?.mode === "pin" ? "Clique no imóvel no mapa ou cole as coordenadas para salvar o ponto da loja." :
+        drawing?.locked ? "Edite o nome ou a taxa. Para alterar a demarcação, clique em Redesenhar contorno." :
+        drawing ? "Clique nos cantos da área em sequência. Com três ou mais pontos, informe a taxa e salve." :
+        !point ? "Use Ajustar ponto da loja para marcar o imóvel no mapa ou salvar as coordenadas." :
+        tileFailure ? "Algumas ruas do mapa não carregaram." :
+        "Desenhe o contorno de um bairro para definir onde a taxa vale. Em áreas sobrepostas, vale a menor taxa.";
+      if (!drawing && !geographicDeliveryEnabled()) status.textContent += " Ao salvar a primeira área, o checkout passa a usar as demarcações do mapa.";
+      if (!drawing && !savedPoint && point) status.textContent = "Centro aproximado pelo CEP da loja. Use Ajustar ponto da loja para salvar o endereço exato. " + status.textContent;
+    }
+    function updateDeliveryDrawingControls() {
+      const ready = !!mapCenterKey && mapCenterKey.startsWith(mapStoreKey);
+      document.getElementById("delivery-draw-btn").disabled = !ready || !!drawing;
+      document.getElementById("delivery-locate-btn").disabled = !ready || !!drawing;
+      document.getElementById("delivery-pin-btn").disabled = !ready || !!drawing;
+      document.getElementById("delivery-cancel-btn").classList.toggle("hidden", !drawing);
+      document.getElementById("delivery-undo-btn").classList.toggle("hidden", !drawing?.points.length || !!drawing.locked);
+      document.getElementById("delivery-clear-btn").classList.toggle("hidden", !drawing?.locked);
+      document.getElementById("delivery-zone-form").classList.toggle("hidden", drawing?.mode !== "area");
+      document.getElementById("delivery-pin-form").classList.toggle("hidden", drawing?.mode !== "pin");
+      document.getElementById("delivery-pin-cep-btn").disabled = !!drawing?.saving || !!drawing?.lookingUpCep;
+      document.getElementById("delivery-pin-save-btn").disabled = !!drawing?.saving;
+    }
+    function beginDeliveryDrawing(index = null) {
+      if (!mapCenterKey) { showToast("Aguarde o mapa carregar.", "warning"); return; }
+      if (drawing) return;
+      const zone = Number.isInteger(index) ? currentStore.deliveryNeighborhoods?.[index] : null;
+      const points = [...(zone?.boundary || [])];
+      drawing = { mode: index === "pin" ? "pin" : "area", index:zone ? index : null, id:zone?.id, points, locked:points.length >= 3 };
+      if (drawing.mode === "pin") {
+        document.getElementById("delivery-pin-coordinates").value = "";
+      }
+      document.getElementById("delivery-neighborhood-name").value = zone?.name || "";
+      document.getElementById("delivery-neighborhood-fee").value = zone?.fee ?? "";
+      if (zone?.boundary?.length >= 3) logisticsMap.fitBounds(window.L.latLngBounds(zone.boundary), { padding:[24,24], maxZoom:17 });
+      void renderDeliveryNeighborhoodMap();
+    }
+    function clearDeliveryBoundary() {
+      if (!drawing?.locked || drawing.saving) return;
+      drawing.locked = false;
+      drawing.points = [];
+      void renderDeliveryNeighborhoodMap();
+    }
+    function undoDeliveryPoint() {
+      if (!drawing || drawing.saving || drawing.locked) return;
+      drawing.points.pop();
+      void renderDeliveryNeighborhoodMap();
+    }
+    function cancelDeliveryDrawing() {
+      if (drawing?.saving) return;
+      drawing = null;
+      void renderDeliveryNeighborhoodMap();
+    }
+    async function handleDeliveryMapClick(event) {
+      if (!drawing || drawing.saving || drawing.locked) return;
+      const point = geographicPoint(event.latlng.lat.toFixed(6), event.latlng.lng.toFixed(6));
+      if (!point) return;
+      if (drawing.mode === "area") {
+        if (drawing.points.length >= 150) { showToast("Limite de 150 pontos por área.", "warning"); return; }
+        if (!drawing.points.some(vertex => vertex.lat === point.lat && vertex.lng === point.lng)) drawing.points.push(point);
+        void renderDeliveryNeighborhoodMap();
+        return;
+      }
+      await saveDeliveryMapPin(point);
+    }
+    async function centerDeliveryMapOnStoreCep() {
+      const active = drawing;
+      const slug = currentSlug, cep = normalizeCep(currentStore.storeCep);
+      if (active?.mode !== "pin" || active.saving || active.lookingUpCep) return;
+      if (cep.length !== 8) {
+        showToast("Cadastre o CEP em Configurações da Loja.", "warning");
+        return;
+      }
+      active.lookingUpCep = true;
+      updateDeliveryDrawingControls();
+      const verifiedPoint = verifiedStoreAddressPoint(currentStore);
+      const reference = verifiedPoint || (await locateCep(cep).catch(() => null))?.point;
+      active.lookingUpCep = false;
+      if (drawing !== active || currentSlug !== slug || normalizeCep(currentStore.storeCep) !== cep) return;
+      updateDeliveryDrawingControls();
+      if (active.saving || !document.getElementById("delivery-map-status").offsetParent) return;
+      if (!reference) {
+        showToast("O serviço não retornou coordenadas para o CEP " + formatCep(cep) + ". Confira o cadastro ou marque o imóvel no mapa.", "warning");
+        return;
+      }
+      logisticsMap.setView(reference, verifiedPoint ? 17 : 16);
+      active.cepMarker?.remove();
+      active.cepMarker = window.L.circleMarker(reference, {
+        radius:7, color:"#475569", fillOpacity:.55, interactive:false
+      }).addTo(areaLayers).bindTooltip(verifiedPoint ? "Referência do imóvel cadastrado" : "Referência aproximada do CEP " + formatCep(cep)).openTooltip();
+      showToast("Confira a entrada e clique no imóvel para salvar o ponto.", "info");
+    }
+    async function saveDeliveryCoordinates(event) {
       event.preventDefault();
-      const cepStart = normalizeCep(document.getElementById("delivery-zone-cep-start").value);
-      const cepEnd = normalizeCep(document.getElementById("delivery-zone-cep-end").value);
-      const distanceKm = Number(document.getElementById("delivery-zone-distance").value);
-      const fee = Number(document.getElementById("delivery-zone-fee").value);
-      if (!currentStore.address?.trim() || normalizeCep(currentStore.storeCep).length !== 8) { showToast("Cadastre e salve primeiro o endereço exato e o CEP da loja nas Configurações.", "warning"); return; }
-      if (cepStart.length !== 8 || cepEnd.length !== 8 || Number(cepStart) > Number(cepEnd) || !Number.isFinite(distanceKm) || distanceKm <= 0 || !Number.isFinite(fee) || fee < 0) { showToast("Informe uma faixa de CEP válida, distância estimada e taxa.", "warning"); return; }
-      const existing = currentStore.deliveryZones || [];
-      const overlaps = existing.some(zone => {
-        const start = normalizeCep(zone.cepStart), end = normalizeCep(zone.cepEnd);
-        return start.length === 8 && end.length === 8 && Number(cepStart) <= Number(end) && Number(cepEnd) >= Number(start);
-      });
-      if (overlaps) { showToast("Essa faixa de CEP cruza outra já cadastrada. Ajuste os limites para evitar conflito.", "warning"); return; }
-      currentStore.deliveryZones = [...existing, { id: `delivery-${Date.now()}`, cepStart, cepEnd, distanceKm, maxKm: distanceKm, fee, neighborhoods: [] }].sort((a, b) => a.distanceKm - b.distanceKm);
-      await persistStoreData();
-      event.target.reset();
-      renderPdvLogistics();
-      showToast("Faixa de entrega salva.", "success");
+      const value = document.getElementById("delivery-pin-coordinates").value.trim();
+      const match = value.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+      const point = match && geographicPoint(match[1], match[2]);
+      if (!point || Math.abs(point.lat) > 85) {
+        showToast("Cole a latitude e a longitude em formato decimal, separadas por vírgula.", "warning");
+        return;
+      }
+      await saveDeliveryMapPin(point);
+    }
+    async function saveDeliveryMapPin(point) {
+      const active = drawing, slug = currentSlug, cep = normalizeCep(currentStore.storeCep);
+      if (active?.mode !== "pin" || active.saving || mapStoreKey !== slug + ":" + cep) return;
+      active.saving = true;
+      updateDeliveryDrawingControls();
+      try {
+        await updateDoc(doc(db, "stores", slug), { deliveryMapPin: { cep, ...point } });
+        if (drawing === active) {
+          drawing = null;
+          deviceAccuracyCircle?.remove();
+          deviceAccuracyCircle = null;
+          logisticsMap.setView(point, 17);
+        }
+        showToast("Ponto da loja salvo.", "success");
+      } catch {
+        showToast("Não foi possível salvar o ponto da loja.", "error");
+      } finally {
+        active.saving = false;
+        void renderDeliveryNeighborhoodMap();
+      }
+    }
+    async function saveDeliveryArea(event) {
+      event.preventDefault();
+      const active = drawing;
+      if (active?.mode !== "area" || active.saving) return;
+      const boundary = active.points;
+      const origin = boundary[0];
+      const area = boundary.reduce((sum, point, i) => {
+        const next = boundary[(i + 1) % boundary.length];
+        return sum + (point.lng - origin.lng) * (next.lat - origin.lat) - (next.lng - origin.lng) * (point.lat - origin.lat);
+      }, 0);
+      if (boundary.length < 3 || Math.abs(area) < 1e-12) { showToast("Marque pelo menos três pontos que formem uma área.", "warning"); return; }
+      const name = document.getElementById("delivery-neighborhood-name").value.trim();
+      const fee = document.getElementById("delivery-neighborhood-fee").valueAsNumber;
+      if (!name || !Number.isFinite(fee) || fee < 0) return;
+      const zones = currentStore.deliveryNeighborhoods || [];
+      if (active.id && !zones.some(zone => zone.id === active.id)) { showToast("Esta área foi removida. Cancele e desenhe novamente.", "warning"); return; }
+      const updated = { id:active.id || "neighborhood-" + Date.now(), name, fee, boundary:[...boundary] };
+      const nextZones = active.id ? zones.map(zone => zone.id === active.id ? updated : zone) : [...zones, updated];
+      active.saving = true;
+      try {
+        await updateDoc(doc(db, "stores", currentSlug), { deliveryNeighborhoods:nextZones, deliveryAreaMode:"map" });
+        if (drawing === active) drawing = null;
+        showToast("Área de entrega salva.", "success");
+      } catch {
+        showToast("Não foi possível salvar a área de entrega.", "error");
+      } finally {
+        active.saving = false;
+        void renderDeliveryNeighborhoodMap();
+      }
+    }
+    async function removeDeliveryNeighborhood(index) {
+      const zones = currentStore.deliveryNeighborhoods || [];
+      const zone = zones[index];
+      if (!zone || drawing?.saving || !confirm("Remover a área " + zone.name + "?")) return;
+      try {
+        await updateDoc(doc(db, "stores", currentSlug), { deliveryNeighborhoods:zones.filter(item => item.id !== zone.id) });
+        if (drawing?.id === zone.id) cancelDeliveryDrawing();
+      } catch {
+        showToast("Não foi possível remover esta área.", "error");
+      }
     }
 
     async function removeDeliveryZone(id) {
@@ -2342,8 +2849,11 @@
       const riderFields = { motoboyId: rider.id, motoboyName: rider.name, motoboyPhone: rider.phone };
       Object.assign(order, riderFields);
       if (order.firestoreId) await updateDoc(doc(db, "stores", currentSlug, "orders", order.firestoreId), riderFields);
-      const origin = `${currentStore.address || ""}${currentStore.storeCep ? `, CEP ${formatCep(currentStore.storeCep)}` : ""}`;
-      const route = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(order.address)}&travelmode=driving`;
+      const from = storeDeliveryPoint();
+      const to = geographicPoint(order.deliveryPoint?.lat, order.deliveryPoint?.lng);
+      const origin = from ? from.lat + "," + from.lng : [currentStore.address, formatCep(currentStore.storeCep)].filter(Boolean).join(", ");
+      const destination = to ? to.lat + "," + to.lng : order.address;
+      const route = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
       const items = (order.items || []).map(i => `${i.qty}× ${i.name}`).join(", ");
       const distance = order.deliveryDistanceKm || order.deliveryRadiusKm;
       const distanceLine = distance ? `\nEstimativa de distância: ${distance} km` : "";
@@ -2692,6 +3202,7 @@
       const w = currentStore.whatsapp || {};
       currentStore.whatsapp = { ...w, provider: "railway_bridge" };
       document.getElementById("wa-api-url").value = w.apiUrl || "https://dona-vina-production.up.railway.app";
+      document.getElementById("wa-default-account").value = w.defaultAccount === "secondary" ? "secondary" : "primary";
       document.getElementById("tpl-confirmacao").value = w.tplConfirmacao || "";
       document.getElementById("tpl-preparo").value = w.tplPreparo || "";
       document.getElementById("tpl-pronto").value = w.tplPronto || "Olá {cliente}! Seu pedido {pedido} está pronto para sair. 🍔";
@@ -2710,6 +3221,7 @@
     async function saveWaSettings() {
       currentStore.whatsapp = {
         ...currentStore.whatsapp, provider: "railway_bridge", apiUrl: document.getElementById("wa-api-url").value.trim(),
+        defaultAccount: document.getElementById("wa-default-account").value === "secondary" ? "secondary" : "primary",
         tplConfirmacao: document.getElementById("tpl-confirmacao").value, tplPreparo: document.getElementById("tpl-preparo").value,
         tplPronto: document.getElementById("tpl-pronto").value,
         tplEntrega: document.getElementById("tpl-entrega").value, tplConcluido: document.getElementById("tpl-concluido").value,
@@ -2722,67 +3234,138 @@
       await persistStoreData(); showToast("Configurações do WhatsApp salvas!", "success");
     }
     function copyTag(tag) { navigator.clipboard?.writeText(tag); showToast(`Tag ${tag} copiada!`, "success"); }
-    function updateWaConnectionStatus(state) {
+    function updateWaConnectionStatus(state, account = selectedWhatsAppAccount) {
       const el = document.getElementById("wa-connection-status");
       if (!el) return;
+      account = account === "secondary" ? "secondary" : "primary";
+      waAccountStates[account] = state || "disconnected";
+      const label = {
+        connected:"CONECTADO", connecting:"CONECTANDO", qr:"AGUARDANDO LEITURA",
+        disconnecting:"DESCONECTANDO", unavailable:"INDISPONÍVEL", error:"ERRO NA LINHA"
+      }[state] || "DESCONECTADO";
+      const accountLabel = document.getElementById(`wa-account-${account}-state`);
+      if (accountLabel) accountLabel.textContent = label;
+      if (account !== selectedWhatsAppAccount) return;
       const connected = state === "connected";
-      el.textContent = connected ? "CONECTADO" : state === "connecting" ? "CONECTANDO" : state === "qr" ? "AGUARDANDO LEITURA" : "DESCONECTADO";
+      el.textContent = label;
       el.className = `status-tag ${connected ? "status-concluido" : state === "qr" ? "status-preparo" : "status-novo"}`;
     }
-    async function refreshWaBridgeStatus() {
-      try {
-        if (!currentUser) return;
-        const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
-        if (!base) return;
-        const token = await currentUser.getIdToken();
-        const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status`, { headers: { "Authorization": `Bearer ${token}` } });
-        const data = await resp.json();
-        if (resp.ok) updateWaConnectionStatus(data.state);
-      } catch (e) { /* estado indisponível até o serviço Railway responder */ }
+    let waViewRequest = 0;
+    function waSessionContext(account = selectedWhatsAppAccount) {
+      const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
+      const user = currentUser;
+      if (!base || !user) throw new Error("Entre no painel e informe a URL do serviço Railway.");
+      return { base, slug:currentSlug, account, user, request:waViewRequest };
     }
-    async function pollWaBridgeStatus(base, token) {
-      let lastState = null;
-      for (let i = 0; i < 30; i++) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        try {
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status`, { headers: { "Authorization": `Bearer ${token}` } });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || "Falha ao consultar conexão.");
-          lastState = data;
-          updateWaConnectionStatus(data.state);
-          const box = document.getElementById("wa-qr-box");
-          if (data.state === "connected") { box.innerHTML = "<strong style='color:#15803D;'>WhatsApp conectado com sucesso.</strong>"; return; }
-          if (data.qr) {
-            box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
-            new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
-            return;
-          }
-          if (data.state === "logged_out" || data.state === "error") { box.innerHTML = `<p>${data.error || "Sessão encerrada. Gere um novo QR Code."}</p>`; return; }
-        } catch (e) { document.getElementById("wa-qr-box").innerHTML = `<p>${e.message}</p>`; return; }
+    function isCurrentWaView(context) {
+      return context.user === currentUser && context.slug === currentSlug &&
+        context.account === selectedWhatsAppAccount && context.request === waViewRequest;
+    }
+    async function getWaSession(context, action, token) {
+      const { base, slug, account } = context;
+      const response = await fetch(base + "/api/stores/" + encodeURIComponent(slug) + "/whatsapp/" + action + "?account=" + account, {
+        method:action === "status" ? "GET" : "POST",
+        headers:{ Authorization:"Bearer " + token },
+        cache:"no-store",
+        signal:AbortSignal.timeout(15000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Falha ao consultar a linha do WhatsApp.");
+      if (data.account !== account || data.store !== slug) {
+        throw new Error("O serviço Railway não confirmou a linha solicitada. Atualize o servidor do WhatsApp para a versão com duas linhas.");
       }
+      return data;
+    }
+    function displayWaSession(data) {
+      updateWaConnectionStatus(data.state, data.account);
       const box = document.getElementById("wa-qr-box");
-      box.innerHTML = `<p>${lastState?.error || "O WhatsApp não forneceu um QR Code em 60 segundos. Tente novamente e confira os logs do Railway."}</p>`;
+      if (data.qr) {
+        if (box.dataset.qr === data.qr) return;
+        box.dataset.qr = data.qr;
+        const target = document.createElement("div");
+        const hint = document.createElement("p");
+        hint.textContent = "No WhatsApp do número desejado, abra Aparelhos conectados e escaneie o código.";
+        box.replaceChildren(target, hint);
+        new QRCode(target, { text:data.qr, width:190, height:190 });
+        return;
+      }
+      delete box.dataset.qr;
+      const line = data.account === "primary" ? "1" : "2";
+      box.textContent = data.state === "connected" ? "Linha " + line + " conectada" + (data.phone ? ": " + data.phone : ".") :
+        data.error || (data.state === "connecting" ? "Aguardando QR Code da linha " + line + "…" :
+          data.state === "disconnecting" ? "Desconectando linha " + line + "…" :
+          "Linha " + line + " desconectada. Clique em Exibir QR Code para conectar.");
+    }
+    async function refreshWaBridgeStatus() {
+      if (!currentUser) return;
+      const slug = currentSlug, request = waViewRequest;
+      await Promise.all(["primary", "secondary"].map(async account => {
+        try {
+          const context = waSessionContext(account);
+          const data = await getWaSession(context, "status", await context.user.getIdToken());
+          if (currentSlug === slug && request === waViewRequest && currentUser === context.user) updateWaConnectionStatus(data.state, account);
+        } catch {
+          if (currentSlug === slug && request === waViewRequest) updateWaConnectionStatus("unavailable", account);
+        }
+      }));
+    }
+    async function selectWhatsAppAccount(account) {
+      ++waViewRequest;
+      selectedWhatsAppAccount = account === "secondary" ? "secondary" : "primary";
+      document.getElementById("wa-session-account").value = selectedWhatsAppAccount;
+      updateWaConnectionStatus(waAccountStates[selectedWhatsAppAccount], selectedWhatsAppAccount);
+      await manageWaSession("status");
     }
     async function connectRailwayWhatsApp() {
-      const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
-      const box = document.getElementById("wa-qr-box");
-      if (!base) { showToast("Informe a URL pública do serviço Railway.", "warning"); return; }
-      if (!currentUser) { showToast("Entre na conta da loja para conectar o WhatsApp.", "warning"); return; }
-      box.innerHTML = "<p>Iniciando conexão com o WhatsApp…</p>";
-      try {
-        const token = await currentUser.getIdToken();
-        const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/connect`, { method: "POST", headers: { "Authorization": `Bearer ${token}` } });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || "Não foi possível iniciar a conexão.");
-        if (data.qr) {
-          box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
-          new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
-        } else box.innerHTML = `<p>${data.state === "connected" ? "WhatsApp conectado." : "Aguardando QR Code do WhatsApp…"}</p>`;
-        updateWaConnectionStatus(data.state);
-        await pollWaBridgeStatus(base, token);
-      } catch (e) { box.textContent = e.message; box.style.color = "#DC2626"; showToast(e.message, "error"); }
+      await manageWaSession("connect");
     }
-    async function dispatchWhatsAppMessage(phone, message, silent = false) {
+    async function disconnectRailwayWhatsApp() {
+      const line = selectedWhatsAppAccount === "primary" ? "1" : "2";
+      if (!confirm("Desconectar a Linha " + line + "? Para reconectar, será necessário escanear um novo QR Code.")) return;
+      await manageWaSession("disconnect");
+    }
+    async function manageWaSession(action) {
+      ++waViewRequest;
+      const box = document.getElementById("wa-qr-box");
+      delete box.dataset.qr;
+      box.textContent = "Consultando a linha selecionada…";
+      let context;
+      try {
+        context = waSessionContext();
+        const token = await context.user.getIdToken();
+        let data = await getWaSession(context, "status", token);
+        if (!isCurrentWaView(context)) return;
+        if (action !== "status") {
+          box.textContent = action === "disconnect" ? "Desconectando a linha…" : "Preparando QR Code…";
+          data = await getWaSession(context, action, token);
+        }
+        if (!isCurrentWaView(context)) {
+          if (context.user === currentUser && context.slug === currentSlug) void refreshWaBridgeStatus();
+          return;
+        }
+        displayWaSession(data);
+        if (action === "disconnect") {
+          showToast("Linha desconectada.", "success");
+          return;
+        }
+        if (data.state !== "connecting" && data.state !== "qr") return;
+        for (let attempt = 0; attempt < 60; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          if (!isCurrentWaView(context)) return;
+          data = await getWaSession(context, "status", token);
+          if (!isCurrentWaView(context)) return;
+          displayWaSession(data);
+          if (!["connecting", "qr", "disconnected"].includes(data.state)) return;
+        }
+        if (isCurrentWaView(context)) showToast("Se o QR Code expirou, clique em Exibir QR Code novamente.", "warning");
+      } catch (error) {
+        if (!context || isCurrentWaView(context)) {
+          box.textContent = error.message;
+          updateWaConnectionStatus("unavailable");
+        }
+      }
+    }
+    async function dispatchWhatsAppMessage(phone, message, silent = false, account = null) {
       let digits = String(phone).replace(/\D/g, "");
       if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
       const w = currentStore.whatsapp || {};
@@ -2792,9 +3375,12 @@
           const base = String(w.apiUrl || "").trim().replace(/\/+$/, "");
           if (!base) throw new Error("Informe a URL do serviço Railway.");
           const token = await currentUser.getIdToken();
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/send`, {
+          const slug = currentSlug;
+          const sendingAccount = account === "secondary" || (!account && w.defaultAccount === "secondary") ? "secondary" : "primary";
+          if (sendingAccount === "secondary") await getWaSession({ base, slug, account:sendingAccount }, "status", token);
+          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(slug)}/whatsapp/send`, {
             method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-            body: JSON.stringify({ phone: digits, text: message })
+            body: JSON.stringify({ phone: digits, text: message, account:sendingAccount })
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || data.accepted !== true) throw new Error(data.error || "Falha ao enviar mensagem.");
@@ -2831,17 +3417,19 @@
     }
 
     function renderAdminProducts() {
-      document.getElementById("admin-products-list").innerHTML = (currentStore.products || []).map(p => {
-        const cat = (currentStore.categories || []).find(c => c.id === p.categoryId);
-        return `
+      const products = currentStore.products || [];
+      const categories = currentStore.categories || [];
+      const sections = categories.map(category => ({ category, items: products.filter(product => String(product.categoryId) === String(category.id)) })).filter(section => section.items.length);
+      const categorizedIds = new Set(sections.flatMap(section => section.items.map(product => product.id)));
+      const uncategorized = products.filter(product => !categorizedIds.has(product.id));
+      const renderCard = p => `
           <div class="product-card" style="cursor:default;flex-direction:column;">
             <div style="display:flex;justify-content:space-between;gap:12px;">
               <div>
-                <span style="font-size:0.72rem;font-weight:700;color:var(--primary);text-transform:uppercase;">${cat ? cat.name : "Geral"}</span>
-                <div class="product-name">${p.name}</div>
+                <div class="product-name">${escapeHtml(p.name)}</div>
                 <div class="product-price">${formatBRL(p.price)}</div>
               </div>
-              <img src="${p.img || currentStore.logo}" style="width:68px;height:68px;border-radius:10px;object-fit:cover;" />
+              <img src="${escapeHtml(p.img || currentStore.logo)}" alt="${escapeHtml(p.name)}" style="width:68px;height:68px;border-radius:10px;object-fit:cover;" />
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);margin-top:6px;">
               <label style="font-size:0.78rem;font-weight:600;"><input type="checkbox" ${p.available ? "checked" : ""} onchange="toggleProductAvail('${p.id}', this.checked)" /> ${p.available ? "Ativo" : "Pausado"}</label>
@@ -2851,7 +3439,7 @@
               </div>
             </div>
           </div>`;
-      }).join("");
+      document.getElementById("admin-products-list").innerHTML = sections.map(({ category, items }) => `<section class="admin-product-category"><h3 style="font-size:1.02rem;font-weight:800;margin:18px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);">${escapeHtml(category.name)} <span style="font-size:.78rem;color:var(--text-muted);font-weight:600;">(${items.length})</span></h3><div class="products-grid">${items.map(renderCard).join("")}</div></section>`).join("") + (uncategorized.length ? `<section class="admin-product-category"><h3 style="font-size:1.02rem;font-weight:800;margin:18px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);">Sem categoria (${uncategorized.length})</h3><div class="products-grid">${uncategorized.map(renderCard).join("")}</div></section>` : "") || '<p style="text-align:center;padding:28px;color:var(--text-muted);">Nenhum produto cadastrado.</p>';
     }
     async function toggleProductAvail(id, avail) { const p = currentStore.products.find(x => x.id === id); if (p) { p.available = avail; await persistStoreData(); renderAdminProducts(); } }
     async function deleteProduct(id) { if (!confirm("Excluir produto?")) return; currentStore.products = currentStore.products.filter(x => x.id !== id); await persistStoreData(); renderAdminProducts(); }
@@ -2967,19 +3555,33 @@
       document.getElementById("set-color").value = s.primaryColor;
       document.getElementById("set-address").value = s.address; document.getElementById("set-hours").value = s.hours;
       document.getElementById("set-store-cep").value = formatCep(s.storeCep || "");
+      document.getElementById("set-store-neighborhood").value = s.storeNeighborhood || "";
+      document.getElementById("set-support-phone").value = s.supportPhone || "";
+      document.getElementById("master-support-setting").classList.toggle("hidden", !isMasterUser());
     }
     async function saveStoreSettings(e) {
       e.preventDefault();
       const s = currentStore;
+      const supportPhone = isMasterUser() ? normalizeWhatsAppPhone(document.getElementById("set-support-phone").value) : "";
+      if (supportPhone && !/^55\d{10,11}$/.test(supportPhone)) {
+        showToast("Informe um WhatsApp de suporte com DDD.", "warning");
+        return;
+      }
       s.logo = document.getElementById("set-logo-url").value.trim() || s.logo;
       s.banner = document.getElementById("set-banner-url").value.trim() || s.banner;
       s.name = document.getElementById("set-name").value.trim(); s.subtitle = document.getElementById("set-subtitle").value.trim();
       s.phone = document.getElementById("set-phone").value.trim(); s.pixKey = document.getElementById("set-pix").value.trim();
       s.eta = document.getElementById("set-eta").value.trim(); s.pickupEta = document.getElementById("set-pickup-eta").value.trim() || "25 min";
       s.primaryColor = document.getElementById("set-color").value;
-      s.address = document.getElementById("set-address").value.trim(); s.storeCep = normalizeCep(document.getElementById("set-store-cep").value); s.hours = document.getElementById("set-hours").value.trim();
+      const address = document.getElementById("set-address").value.trim();
+      const cep = normalizeCep(document.getElementById("set-store-cep").value);
+      if (normalizeCategoryKey(address) !== normalizeCategoryKey(s.address) || cep !== normalizeCep(s.storeCep)) s.deliveryMapPin = null;
+      s.address = address; s.storeCep = cep; s.hours = document.getElementById("set-hours").value.trim();
+      s.storeNeighborhood = document.getElementById("set-store-neighborhood").value.trim();
+      if (isMasterUser()) s.supportPhone = supportPhone;
       await persistStoreData();
       document.getElementById("admin-sidebar-name").textContent = s.name; document.getElementById("admin-sidebar-logo").src = s.logo;
+      syncMasterMenuVisibility();
       showToast("Configurações salvas!", "success");
     }
     function exportBackupJSON() {
@@ -3120,13 +3722,15 @@
       switchView, enterStoreCatalog, openTrackOrdersModal, closeTrackOrdersModal, searchCustomerOrdersByPhone,
       openStoreInfoModal, renderCustomerMenu, selectCustomerCat, openProductModal, closeProductModal, changeModalQty, handleModalOptionChange, recalcModalPrice, confirmAddModalItem,
       openCartDrawer, closeCartDrawer, applyCartCoupon, setCartDeliveryMode, setCustomerPayment, toggleCustPaymentInfo, updateDeliveryQuote, formatCepInput, changeCustomerCartQty, removeCustomerCartItem, advanceCartCheckout, previousCartStep, finalizeCustomerOrder,
+      openCustomerDeliveryMap, confirmCustomerDeliveryPin,
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
-      switchPdvView, addMotoboy, removeMotoboy, addDeliveryZone, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
+      switchPdvView, addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
+      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
       startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
-      deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, copyTag, clearSimChat, sendSimMessage,
+      deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, disconnectRailwayWhatsApp, selectWhatsAppAccount, copyTag, clearSimChat, sendSimMessage, lookupCustomerCep, handleCustomerCepInput,
       handleStoreImageUpload, saveStoreSettings, exportBackupJSON, autoSlugifySaas, createSaasTenant, copyTenantLink, toggleTenantStatus, manageTenantAsMaster,
       openEditTenantModal, closeEditTenantModal, saveTenantEdit, deleteSaasTenant,
       openImportMenuModal, closeImportMenuModal, processImportMenuJson
