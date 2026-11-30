@@ -399,12 +399,16 @@
         <button type="submit" class="btn btn-primary">Cadastrar e abrir corridas</button>
       </form>
       <div id="courier-tools" class="delivery-map-actions hidden">
-        <button id="courier-share" type="button" class="btn btn-primary btn-sm" onclick="startCourierTracking()">Compartilhar localização</button>
-        <button id="courier-stop" type="button" class="btn btn-outline btn-sm hidden" onclick="stopCourierTracking()">Parar compartilhamento</button>
+        <button id="courier-stop" type="button" class="btn btn-outline btn-sm" onclick="stopCourierTracking()" disabled>Parar compartilhamento</button>
       </div>
       <p id="courier-location-status" style="font-size:.8rem;color:var(--text-muted);" aria-live="polite"></p>
     </div>
-    <div id="courier-runs" style="display:grid;gap:12px;"></div>
+    <div id="courier-runs" inert style="display:grid;gap:12px;"></div>
+    <dialog id="courier-connection-dialog" aria-labelledby="courier-connection-title" aria-describedby="courier-connection-message" oncancel="event.preventDefault()" style="width:min(420px, calc(100% - 32px));margin:auto;border:1px solid var(--border);border-radius:16px;padding:22px;color:var(--text-main);box-shadow:var(--shadow-lg);">
+      <h2 id="courier-connection-title" style="font-size:1.15rem;">Painel de entregas bloqueado</h2>
+      <p id="courier-connection-message" style="margin:8px 0 16px;color:var(--text-muted);"></p>
+      <button type="button" class="btn btn-primary" onclick="location.reload()" autofocus>Recarregar painel</button>
+    </dialog>
   </section>
 
   <div id="view-loading" class="full-center-screen">
@@ -1423,6 +1427,8 @@
     let currentSlug = DEFAULT_SLUG;
     let currentStore = createDefaultStoreTemplate(DEFAULT_SLUG, "Brava Burger & Grill", MASTER_EMAIL);
     let currentOrders = [];
+    let currentOrdersSlug = null;
+    const pendingOrderDeletions = new Set();
     let currentUser = null;
     let saasStoresCache = [];
     let unsubscribeStore = null;
@@ -1868,11 +1874,17 @@
       });
 
       if (isAdminMode) {
+        if (currentOrdersSlug !== slug) {
+          currentOrders = [];
+          currentOrdersSlug = slug;
+          renderAdminOrders();
+        }
         let initialLoad = true;
         const ordersQ = query(collection(db, "stores", slug, "orders"), orderBy("createdTimestamp", "desc"));
         unsubscribeOrders = onSnapshot(ordersQ, (snapshot) => {
+          if (currentSlug !== slug) return;
           const list = [];
-          snapshot.forEach((d) => list.push({ firestoreId: d.id, ...d.data() }));
+          snapshot.forEach((d) => list.push({ ...d.data(), firestoreId: d.id }));
           if (!initialLoad && list.length > currentOrders.length) {
             playNewOrderChime();
             showToast("🔔 Novo pedido recebido na cozinha!", "success");
@@ -2808,7 +2820,8 @@
     let fleetMapHasLivePins = false;
 
     let courierPage, courierRunsTimer, courierRunsBusy = false, courierActionBusy = false;
-    let courierLocationTimer = null, courierFixPending = false, courierTrackingGeneration = 0, courierLocationWrite;
+    let courierLocationTimer, courierFixPending = false, courierLocationWrite;
+    let courierLocationReady = false, courierBlocked = false;
     const courierStatus = () => document.getElementById("courier-page-status");
     const courierGpsStatus = () => document.getElementById("courier-location-status");
     async function bootCourierPage() {
@@ -2816,19 +2829,29 @@
       document.getElementById("view-courier").classList.remove("hidden");
       document.title = "Minhas corridas";
       const slug = currentSlug;
+      const storageKey = "courier-session:" + slug;
+      const invite = new URLSearchParams(location.hash.slice(1)).get("convite");
+      let token;
       courierStatus().textContent = "Carregando cadastro…";
       try {
+        token = localStorage.getItem(storageKey);
+        if (token && !invite && navigator.onLine === false) {
+          blockCourierPage("Sem internet. Restabeleça a conexão e recarregue o painel.");
+          return;
+        }
         const store = (await getDoc(doc(db, "stores", slug))).data();
         if (!store) throw new Error("Loja não encontrada. Confira o link do convite.");
-        const storageKey = "courier-session:" + slug;
-        const invite = new URLSearchParams(location.hash.slice(1)).get("convite");
-        courierPage = { slug, base:courierBridge(store), storageKey, invite, token:localStorage.getItem(storageKey) };
+        courierPage = { slug, base:courierBridge(store), storageKey, invite, token };
         if (invite) {
           document.getElementById("courier-registration").classList.remove("hidden");
           courierStatus().textContent = "Cadastro para " + (store.name || slug);
         } else if (courierPage.token) startCourierPage();
         else courierStatus().textContent = "Peça um convite de cadastro à loja.";
-      } catch (err) { courierStatus().textContent = err.message; }
+      } catch (err) {
+        if (token && !invite && err.code === "unavailable") {
+          blockCourierPage("A loja está indisponível. Confira a internet e recarregue o painel.");
+        } else courierStatus().textContent = err.message;
+      }
     }
     async function registerCourier(event) {
       event.preventDefault();
@@ -2851,17 +2874,42 @@
     function startCourierPage() {
       document.getElementById("courier-registration").classList.add("hidden");
       document.getElementById("courier-tools").classList.remove("hidden");
+      if (navigator.onLine === false) {
+        blockCourierPage("Sem internet. Restabeleça a conexão e recarregue o painel.");
+        return;
+      }
+      startCourierTracking();
+      if (courierBlocked) return;
       clearInterval(courierRunsTimer);
       void refreshCourierRuns();
       courierRunsTimer = setInterval(() => void refreshCourierRuns(), 10000);
-      if (Date.now() < Number(sessionStorage.getItem(courierPage.storageKey + ":tracking") || 0)) startCourierTracking(true);
+    }
+    function blockCourierPage(message) {
+      if (courierBlocked) return;
+      courierBlocked = true;
+      courierLocationReady = false;
+      clearInterval(courierRunsTimer);
+      clearInterval(courierLocationTimer);
+      document.getElementById("courier-runs").inert = true;
+      document.getElementById("courier-connection-message").textContent = message;
+      document.getElementById("courier-connection-dialog").showModal();
+    }
+    function handleCourierConnectionError(error) {
+      if (error.status === 401) {
+        localStorage.removeItem(courierPage.storageKey);
+        courierPage.token = null;
+        document.getElementById("courier-runs").replaceChildren();
+        blockCourierPage("O acesso à loja foi encerrado. Peça um novo convite ao gestor.");
+        return;
+      }
+      blockCourierPage("A conexão com o serviço de entregas foi interrompida. Confira a internet e recarregue o painel.");
     }
     async function refreshCourierRuns() {
-      if (!courierPage?.token || courierRunsBusy || courierActionBusy || document.hidden) return;
+      if (!courierPage?.token || courierBlocked || courierRunsBusy || courierActionBusy || document.hidden) return;
       courierRunsBusy = true;
       try {
         const data = await courierRequest(courierPage.base, courierPage.slug, "runs", { token:courierPage.token });
-        if (courierActionBusy) return;
+        if (courierBlocked || courierActionBusy) return;
         courierStatus().textContent = data.name + " · " + data.storeName;
         const list = document.getElementById("courier-runs");
         list.replaceChildren();
@@ -2909,20 +2957,11 @@
           }
           list.append(card);
         }
-      } catch (err) {
-        courierStatus().textContent = err.message;
-        if (err.status === 401) {
-          localStorage.removeItem(courierPage.storageKey);
-          courierPage.token = null;
-          clearInterval(courierRunsTimer);
-          document.getElementById("courier-runs").replaceChildren();
-          document.getElementById("courier-tools").classList.add("hidden");
-          void stopCourierTracking();
-        }
-      } finally { courierRunsBusy = false; }
+      } catch (err) { handleCourierConnectionError(err); }
+      finally { courierRunsBusy = false; }
     }
     async function changeCourierRun(run, button) {
-      if (!courierPage?.token || courierActionBusy) return;
+      if (!courierPage?.token || !courierLocationReady || courierBlocked || courierActionBusy) return;
       courierActionBusy = true;
       button.disabled = true;
       const action = run.status === "pronto" ? "depart" : "complete";
@@ -2931,63 +2970,60 @@
           { token:courierPage.token, body:{} });
         showToast(data.notification === "failed" ? "Status atualizado, mas o envio do aviso automático falhou." :
           data.status === "entrega" ? "Saída registrada." : "Entrega concluída.", data.notification === "failed" ? "warning" : "success");
-      } catch (err) { showToast(err.message, "error"); }
+      } catch (err) {
+        if (!err.status || err.status === 401 || err.status >= 500) handleCourierConnectionError(err);
+        else showToast(err.message, "error");
+      }
       finally {
         courierActionBusy = false;
         button.disabled = false;
         void refreshCourierRuns();
       }
     }
-    function startCourierTracking(resume = false) {
-      if (!courierPage?.token || courierLocationTimer !== null) return;
-      if (!navigator.geolocation) { courierGpsStatus().textContent = "A localização está indisponível neste navegador."; return; }
-      ++courierTrackingGeneration;
-      if (!resume) sessionStorage.setItem(courierPage.storageKey + ":tracking", String(Date.now() + 12 * 60 * 60_000));
-      courierGpsStatus().textContent = "Aguardando autorização e sinal de localização.";
-      document.getElementById("courier-share").classList.add("hidden");
-      document.getElementById("courier-stop").classList.remove("hidden");
+    function startCourierTracking() {
+      if (!navigator.geolocation) {
+        blockCourierPage("A localização está indisponível. Abra o painel em um navegador com acesso à localização.");
+        return;
+      }
+      courierGpsStatus().textContent = "Permita o acesso à localização para liberar as corridas.";
       courierLocationTimer = setInterval(publishCourierPosition, 12000);
       publishCourierPosition();
     }
     function publishCourierPosition() {
-      if (courierFixPending || courierLocationWrite || !courierPage?.token || courierLocationTimer === null) return;
-      const generation = courierTrackingGeneration;
+      if (courierBlocked || courierFixPending || courierLocationWrite || !courierPage?.token || courierLocationTimer == null) return;
       courierFixPending = true;
       navigator.geolocation.getCurrentPosition(({ coords }) => {
         courierFixPending = false;
-        if (generation !== courierTrackingGeneration) return;
-        if (!Number.isFinite(coords.accuracy) || coords.accuracy > 1000) {
-          courierGpsStatus().textContent = "Sinal impreciso. Aguardando uma nova posição.";
+        if (courierBlocked) return;
+        if (!Number.isFinite(coords.accuracy) || coords.accuracy <= 0 || coords.accuracy > 1000) {
+          if (!document.hidden) blockCourierPage("O sinal de localização está impreciso. Vá para um local com melhor sinal e recarregue o painel.");
           return;
         }
         courierLocationWrite = courierRequest(courierPage.base, courierPage.slug, "location", { token:courierPage.token,
           body:{ lat:coords.latitude, lng:coords.longitude, accuracy:coords.accuracy } })
           .then(() => {
-            if (generation === courierTrackingGeneration) courierGpsStatus().textContent = "Localização compartilhada. Se o celular pausar o GPS, volte a esta página para atualizar sua posição.";
+            if (courierBlocked) return;
+            courierLocationReady = true;
+            document.getElementById("courier-runs").inert = false;
+            document.getElementById("courier-stop").disabled = false;
+            courierGpsStatus().textContent = "Localização compartilhada.";
           }).catch(err => {
-            if (generation === courierTrackingGeneration) courierGpsStatus().textContent = err.message;
+            if (!courierBlocked) handleCourierConnectionError(err);
           }).finally(() => { courierLocationWrite = null; });
       }, error => {
         courierFixPending = false;
-        if (generation !== courierTrackingGeneration) return;
         if (error.code === 1) {
-          void stopCourierTracking();
-          courierGpsStatus().textContent = "Permita o acesso à localização no navegador para compartilhar.";
-        } else courierGpsStatus().textContent = "Aguardando sinal de localização.";
+          blockCourierPage("Ative a localização do aparelho, permita o acesso neste navegador e recarregue o painel.");
+        } else if (!document.hidden) {
+          blockCourierPage("O sinal de localização foi perdido. Confira se a localização está ativa e recarregue o painel.");
+        }
       }, { enableHighAccuracy:true, maximumAge:8000, timeout:9000 });
     }
     async function stopCourierTracking() {
-      if (courierPage) sessionStorage.removeItem(courierPage.storageKey + ":tracking");
-      if (courierLocationTimer === null) return;
-      ++courierTrackingGeneration;
-      const generation = courierTrackingGeneration;
-      clearInterval(courierLocationTimer);
-      courierLocationTimer = null;
-      document.getElementById("courier-share").classList.remove("hidden");
-      document.getElementById("courier-stop").classList.add("hidden");
-      courierGpsStatus().textContent = "Compartilhamento encerrado neste aparelho.";
+      if (courierBlocked || !courierLocationReady) return;
+      blockCourierPage("Você parou de compartilhar a localização. Recarregue o painel para voltar às corridas.");
       await courierLocationWrite;
-      if (generation !== courierTrackingGeneration || !courierPage?.token) return;
+      if (!courierPage?.token) return;
       await courierRequest(courierPage.base, courierPage.slug, "location", { token:courierPage.token, body:{ stop:true }, keepalive:true }).catch(() => {});
     }
     function resumeCourierPage() {
@@ -2997,6 +3033,9 @@
     }
     document.addEventListener("visibilitychange", resumeCourierPage);
     window.addEventListener("pageshow", resumeCourierPage);
+    window.addEventListener("offline", () => {
+      if (courierPage?.token && !courierPage.invite) blockCourierPage("Sem internet. Restabeleça a conexão e recarregue o painel.");
+    });
 
     function switchAdminTab(tabName) {
       if (tabName === "saas" && !isMasterUser()) {
@@ -3499,6 +3538,7 @@
 
       document.getElementById("admin-orders-grid").innerHTML = filtered.map(o => {
         const key = o.firestoreId || o.id;
+        const deleting = pendingOrderDeletions.has(currentSlug + "/" + key);
         let btn = "";
         if (o.status === "novo") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'preparo')">Aceitar & Avisar</button>`;
         else if (o.status === "preparo") btn = o.type === "delivery"
@@ -3511,7 +3551,7 @@
         return `
           <div class="order-card">
             <div>
-              <div class="order-card-head"><span class="order-id">${escapeHtml(o.id)}</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;"><span class="status-tag status-${o.status}">${labels[o.status] || o.status}</span><button type="button" class="btn btn-outline btn-sm" data-order-edit="${escapeHtml(key)}" title="Editar pedido" aria-label="Editar pedido"><i data-lucide="pencil" style="width:15px;height:15px;"></i></button><button type="button" class="btn btn-outline btn-sm" style="color:#B91C1C;border-color:#FECACA;" data-order-delete="${escapeHtml(key)}" title="Apagar pedido" aria-label="Apagar pedido"><i data-lucide="trash-2" style="width:15px;height:15px;"></i></button></div></div>
+              <div class="order-card-head"><span class="order-id">${escapeHtml(o.id)}</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;"><span class="status-tag status-${o.status}">${labels[o.status] || o.status}</span><button type="button" class="btn btn-outline btn-sm" data-order-edit="${escapeHtml(key)}" title="Editar pedido" aria-label="Editar pedido"><i data-lucide="pencil" style="width:15px;height:15px;"></i></button><button type="button" class="btn btn-outline btn-sm" style="color:#B91C1C;border-color:#FECACA;" data-order-delete="${escapeHtml(key)}" title="${deleting ? "Apagando pedido" : "Apagar pedido"}" aria-label="${deleting ? "Apagando pedido" : "Apagar pedido"}" ${deleting ? 'disabled aria-busy="true"' : ""}>${deleting ? "Apagando…" : '<i data-lucide="trash-2" style="width:15px;height:15px;"></i>'}</button></div></div>
               <div style="margin-top:8px;"><div style="font-weight:700;font-size:0.92rem;">${escapeHtml(o.customerName)}</div><div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(o.customerPhone)} • ${escapeHtml(o.createdAt || "")}</div></div>
             </div>
             <div class="order-type-strip">${o.type === "delivery" ? "🛵 " + escapeHtml(o.address) : "🛍️ Retirada"}</div>
@@ -3536,21 +3576,48 @@
     }
 
     async function deleteOrder(key) {
+      const slug = currentSlug;
+      const deletionKey = slug + "/" + key;
+      if (currentOrdersSlug !== slug || pendingOrderDeletions.has(deletionKey)) return;
       const order = currentOrders.find(item => (item.firestoreId || item.id) === key);
-      if (!order) return;
+      if (!order?.firestoreId) { showToast("Não foi possível localizar o pedido salvo.", "warning"); return; }
+      const user = currentUser;
+      if (!user) { showToast("Entre no painel novamente para apagar o pedido.", "warning"); return; }
       if (!confirm(`Apagar permanentemente o pedido ${order.id} de ${order.customerName || "Cliente"}?`)) return;
-      const base = String(currentStore.whatsapp?.apiUrl || "").trim().replace(/\/+$/, "");
-      if (!base || !currentUser) { showToast("Não foi possível autenticar no serviço Railway.", "error"); return; }
+
+      pendingOrderDeletions.add(deletionKey);
+      renderAdminOrders();
+      let deleted = false;
       try {
-        const token = await currentUser.getIdToken();
-        const response = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/orders/${encodeURIComponent(order.firestoreId || order.id)}`, {
+        const base = courierBridge(currentStore);
+        const token = await user.getIdToken();
+        const response = await fetch(`${base}/api/stores/${encodeURIComponent(slug)}/orders/${encodeURIComponent(order.firestoreId)}`, {
           method: "DELETE",
-          headers: { "Authorization": `Bearer ${token}` }
+          headers: { "Authorization": `Bearer ${token}` },
+          signal: AbortSignal.timeout(15000)
         });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || "Falha ao apagar o pedido.");
-        showToast(`Pedido ${order.id} apagado.`, "success");
-      } catch (error) { showToast(error.message, "error"); }
+        const data = await response.json().catch(() => null);
+        if (response.status === 429) throw new Error("Muitas solicitações. Aguarde um minuto e tente novamente.");
+        if (!response.ok || data?.ok !== true) throw new Error(data?.error || "O servidor não confirmou a exclusão. Tente novamente.");
+        deleted = true;
+      } catch (error) {
+        if (currentSlug === slug && currentUser === user) {
+          const message = error.name === "TimeoutError" ? "O servidor demorou a confirmar. Confira a lista antes de tentar novamente."
+            : error instanceof TypeError ? "Falha de conexão com o servidor. Confira a internet e tente novamente."
+            : error.message;
+          showToast(message, "error");
+        }
+      } finally {
+        pendingOrderDeletions.delete(deletionKey);
+        if (currentSlug === slug && currentUser === user) {
+          if (deleted) currentOrders = currentOrders.filter(item => item.firestoreId !== order.firestoreId);
+          renderAdminOrders();
+          if (deleted) {
+            renderPdvLogistics();
+            showToast(`Pedido ${order.id} apagado.`, "success");
+          }
+        }
+      }
     }
 
     function formatTemplateMessage(tpl, o) {
@@ -4559,7 +4626,7 @@
       advanceOrderStatus, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
       closeOrderDispatch, confirmOrderDispatch, closeOrderEditor, renderOrderEditCatalog, showEditedOrderTotal, saveEditedOrder,
       addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier,
-      createCourierInvite, copyCourierInvite, registerCourier, startCourierTracking, stopCourierTracking,
+      createCourierInvite, copyCourierInvite, registerCourier, stopCourierTracking,
       beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
       autoFillPdvCustomer, togglePdvDeliveryFields, updatePdvDeliveryFee, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
