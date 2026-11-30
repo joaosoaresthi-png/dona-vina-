@@ -1106,9 +1106,13 @@
             <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-complement">Complemento / Apto</label><input type="text" id="cust-addr-complement" class="form-input" placeholder="Casa 2, Bloco B..." /></div>
             <div><label class="form-label">Ponto de Referência</label><input type="text" id="cust-addr-reference" class="form-input" placeholder="Próximo ao mercado / portão preto..." /></div>
             <div id="cust-delivery-pin-section" class="hidden" style="margin-top:12px;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="openCustomerDeliveryMap()">Marcar imóvel no mapa</button>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="openCustomerDeliveryMap(true)">Estou no endereço de entrega</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="openCustomerDeliveryMap()">Marcar manualmente</button>
+              </div>
               <div id="cust-delivery-map-panel" class="hidden" style="margin-top:8px;">
                 <p style="font-size:.78rem;margin-bottom:6px;">Arraste ou aproxime o mapa, toque na entrada do imóvel e confirme o ponto.</p>
+                <p id="cust-delivery-map-status" aria-live="polite" style="font-size:.78rem;color:var(--text-muted);margin-bottom:6px;"></p>
                 <div id="cust-delivery-map" class="delivery-neighborhood-map" style="height:280px;" aria-label="Mapa para marcar o imóvel"></div>
                 <button id="cust-delivery-confirm-pin" type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="confirmCustomerDeliveryPin()" disabled>Confirmar ponto de entrega</button>
               </div>
@@ -2183,6 +2187,7 @@
     }
 
     let customerMap, customerMapMarker, customerDeliveryDraft, customerDeliveryPin;
+    let customerMapRequest = 0;
     function customerDeliveryAddressKey() {
       return JSON.stringify([currentSlug, normalizeCep(document.getElementById("cust-addr-cep").value),
         ...["street", "number", "neighborhood"].map(field => normalizeCategoryKey(document.getElementById("cust-addr-" + field).value))]);
@@ -2190,12 +2195,23 @@
     function customerDeliveryPoint() {
       return customerDeliveryPin?.key === customerDeliveryAddressKey() ? customerDeliveryPin.point : null;
     }
-    function openCustomerDeliveryMap() {
+    function markCustomerDeliveryPoint(point, key) {
+      customerDeliveryPin = null;
+      customerDeliveryDraft = { key, point };
+      customerMapMarker?.remove();
+      customerMapMarker = window.L.marker(point, { interactive:false }).addTo(customerMap);
+      updateDeliveryQuote();
+    }
+    async function openCustomerDeliveryMap(useDeviceLocation = false) {
       if (!customerAddressReady()) { showToast("Informe CEP, rua, número e bairro antes de marcar o imóvel.", "warning"); return; }
       const leaflet = window.L;
       if (!leaflet) { showToast("Não foi possível carregar o mapa. Atualize a página ou escolha retirada.", "warning"); return; }
       const key = customerDeliveryAddressKey();
-      document.getElementById("cust-delivery-map-panel").classList.remove("hidden");
+      const request = ++customerMapRequest;
+      const panel = document.getElementById("cust-delivery-map-panel");
+      const status = document.getElementById("cust-delivery-map-status");
+      status.textContent = useDeviceLocation ? "Buscando a posição do aparelho. Permita o acesso à localização." : "";
+      panel.classList.remove("hidden");
       if (!customerMap) {
         customerMap = leaflet.map("cust-delivery-map");
         leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -2204,11 +2220,9 @@
         customerMap.on("click", ({ latlng }) => {
           const point = geographicPoint(latlng.lat, latlng.lng);
           if (!point || !customerAddressReady()) return;
-          customerDeliveryPin = null;
-          customerDeliveryDraft = { key:customerDeliveryAddressKey(), point };
-          customerMapMarker?.remove();
-          customerMapMarker = leaflet.marker(point, { interactive:false }).addTo(customerMap);
-          updateDeliveryQuote();
+          ++customerMapRequest;
+          status.textContent = "Ponto marcado. Confira se ele está na entrada.";
+          markCustomerDeliveryPoint(point, customerDeliveryAddressKey());
         });
       }
       customerMap.invalidateSize({ pan:false });
@@ -2220,9 +2234,21 @@
       else if (coverage.length >= 3) customerMap.fitBounds(coverage, { maxZoom:16, padding:[18,18] });
       else customerMap.setView(reference || [-14.24, -51.93], reference ? 14 : 4);
       updateDeliveryQuote();
+      if (!useDeviceLocation) return;
+
+      const location = await locateDeliveryDevice();
+      if (request !== customerMapRequest || key !== customerDeliveryAddressKey() || !panel.offsetParent || cartCheckoutStep !== "address") return;
+      if (!location || location.accuracy > 35) {
+        status.textContent = "O aparelho não forneceu uma posição com precisão suficiente. Marque a entrada do imóvel no mapa.";
+        return;
+      }
+      customerMap.setView(location.point, 18);
+      markCustomerDeliveryPoint(location.point, key);
+      status.textContent = "Marcador na posição do aparelho. Margem estimada de " + Math.ceil(location.accuracy) + " m. Ajuste até a entrada, se precisar.";
     }
     function confirmCustomerDeliveryPin() {
       if (!customerAddressReady() || customerDeliveryDraft?.key !== customerDeliveryAddressKey()) return;
+      ++customerMapRequest;
       customerDeliveryPin = customerDeliveryDraft;
       document.getElementById("cust-delivery-map-panel").classList.add("hidden");
       updateDeliveryQuote();
