@@ -822,6 +822,7 @@
               <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" onclick="saveWaSettings()">Salvar Conexão</button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="connectRailwayWhatsApp()">Exibir QR Code</button>
+                <button type="button" class="btn btn-outline btn-sm" style="color:#B91C1C;" onclick="disconnectRailwayWhatsApp()">Desconectar linha selecionada</button>
               </div>
               <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label class="form-label" for="wa-default-account">Linha padrão para avisos, status e rotas</label><select id="wa-default-account" class="form-select" onchange="saveWaSettings()"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select><small style="color:var(--text-muted);">As duas linhas podem receber mensagens para o robô. Esta escolha define qual delas dispara os avisos.</small></div>
             </div>
@@ -3238,91 +3239,131 @@
       if (!el) return;
       account = account === "secondary" ? "secondary" : "primary";
       waAccountStates[account] = state || "disconnected";
+      const label = {
+        connected:"CONECTADO", connecting:"CONECTANDO", qr:"AGUARDANDO LEITURA",
+        disconnecting:"DESCONECTANDO", unavailable:"INDISPONÍVEL", error:"ERRO NA LINHA"
+      }[state] || "DESCONECTADO";
       const accountLabel = document.getElementById(`wa-account-${account}-state`);
-      if (accountLabel) accountLabel.textContent = state === "connected" ? "CONECTADO" : state === "connecting" ? "CONECTANDO" : state === "qr" ? "LER QR" : "DESCONECTADO";
+      if (accountLabel) accountLabel.textContent = label;
       if (account !== selectedWhatsAppAccount) return;
       const connected = state === "connected";
-      el.textContent = connected ? "CONECTADO" : state === "connecting" ? "CONECTANDO" : state === "qr" ? "AGUARDANDO LEITURA" : "DESCONECTADO";
+      el.textContent = label;
       el.className = `status-tag ${connected ? "status-concluido" : state === "qr" ? "status-preparo" : "status-novo"}`;
     }
+    let waViewRequest = 0;
+    function waSessionContext(account = selectedWhatsAppAccount) {
+      const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
+      const user = currentUser;
+      if (!base || !user) throw new Error("Entre no painel e informe a URL do serviço Railway.");
+      return { base, slug:currentSlug, account, user, request:waViewRequest };
+    }
+    function isCurrentWaView(context) {
+      return context.user === currentUser && context.slug === currentSlug &&
+        context.account === selectedWhatsAppAccount && context.request === waViewRequest;
+    }
+    async function getWaSession(context, action, token) {
+      const { base, slug, account } = context;
+      const response = await fetch(base + "/api/stores/" + encodeURIComponent(slug) + "/whatsapp/" + action + "?account=" + account, {
+        method:action === "status" ? "GET" : "POST",
+        headers:{ Authorization:"Bearer " + token },
+        cache:"no-store",
+        signal:AbortSignal.timeout(15000)
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Falha ao consultar a linha do WhatsApp.");
+      if (data.account !== account || data.store !== slug) {
+        throw new Error("O serviço Railway não confirmou a linha solicitada. Atualize o servidor do WhatsApp para a versão com duas linhas.");
+      }
+      return data;
+    }
+    function displayWaSession(data) {
+      updateWaConnectionStatus(data.state, data.account);
+      const box = document.getElementById("wa-qr-box");
+      if (data.qr) {
+        if (box.dataset.qr === data.qr) return;
+        box.dataset.qr = data.qr;
+        const target = document.createElement("div");
+        const hint = document.createElement("p");
+        hint.textContent = "No WhatsApp do número desejado, abra Aparelhos conectados e escaneie o código.";
+        box.replaceChildren(target, hint);
+        new QRCode(target, { text:data.qr, width:190, height:190 });
+        return;
+      }
+      delete box.dataset.qr;
+      const line = data.account === "primary" ? "1" : "2";
+      box.textContent = data.state === "connected" ? "Linha " + line + " conectada" + (data.phone ? ": " + data.phone : ".") :
+        data.error || (data.state === "connecting" ? "Aguardando QR Code da linha " + line + "…" :
+          data.state === "disconnecting" ? "Desconectando linha " + line + "…" :
+          "Linha " + line + " desconectada. Clique em Exibir QR Code para conectar.");
+    }
     async function refreshWaBridgeStatus() {
-      try {
-        if (!currentUser) return;
-        const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
-        if (!base) return;
-        const token = await currentUser.getIdToken();
-        for (const account of ["primary", "secondary"]) {
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status?account=${account}`, { headers: { "Authorization": `Bearer ${token}` } });
-          const data = await resp.json();
-          if (resp.ok) updateWaConnectionStatus(data.state, account);
+      if (!currentUser) return;
+      const slug = currentSlug, request = waViewRequest;
+      await Promise.all(["primary", "secondary"].map(async account => {
+        try {
+          const context = waSessionContext(account);
+          const data = await getWaSession(context, "status", await context.user.getIdToken());
+          if (currentSlug === slug && request === waViewRequest && currentUser === context.user) updateWaConnectionStatus(data.state, account);
+        } catch {
+          if (currentSlug === slug && request === waViewRequest) updateWaConnectionStatus("unavailable", account);
         }
-      } catch (e) { /* estado indisponível até o serviço Railway responder */ }
+      }));
     }
     async function selectWhatsAppAccount(account) {
+      ++waViewRequest;
       selectedWhatsAppAccount = account === "secondary" ? "secondary" : "primary";
-      const selector = document.getElementById("wa-session-account");
-      if (selector) selector.value = selectedWhatsAppAccount;
+      document.getElementById("wa-session-account").value = selectedWhatsAppAccount;
       updateWaConnectionStatus(waAccountStates[selectedWhatsAppAccount], selectedWhatsAppAccount);
-      const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
-      if (!base || !currentUser) return;
+      await manageWaSession("status");
+    }
+    async function connectRailwayWhatsApp() {
+      await manageWaSession("connect");
+    }
+    async function disconnectRailwayWhatsApp() {
+      const line = selectedWhatsAppAccount === "primary" ? "1" : "2";
+      if (!confirm("Desconectar a Linha " + line + "? Para reconectar, será necessário escanear um novo QR Code.")) return;
+      await manageWaSession("disconnect");
+    }
+    async function manageWaSession(action) {
+      ++waViewRequest;
+      const box = document.getElementById("wa-qr-box");
+      delete box.dataset.qr;
+      box.textContent = "Consultando a linha selecionada…";
+      let context;
       try {
-        const token = await currentUser.getIdToken();
-        const response = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status?account=${selectedWhatsAppAccount}`, { headers: { Authorization: `Bearer ${token}` } });
-        const data = await response.json();
-        if (response.ok) {
-          updateWaConnectionStatus(data.state, selectedWhatsAppAccount);
-          const box = document.getElementById("wa-qr-box");
-          if (data.qr) {
-            box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
-            new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
-          } else box.innerHTML = data.state === "connected" ? `<strong style="color:#15803D;">Linha ${selectedWhatsAppAccount === "primary" ? "1" : "2"} conectada: ${escapeHtml(data.phone || "WhatsApp")}</strong>` : `<p>${escapeHtml(data.error || "Linha desconectada. Clique em Exibir QR Code para conectar.")}</p>`;
+        context = waSessionContext();
+        const token = await context.user.getIdToken();
+        let data = await getWaSession(context, "status", token);
+        if (!isCurrentWaView(context)) return;
+        if (action !== "status") {
+          box.textContent = action === "disconnect" ? "Desconectando a linha…" : "Preparando QR Code…";
+          data = await getWaSession(context, action, token);
         }
-      } catch (error) { /* conexão ainda não consultável */ }
-    }
-    async function pollWaBridgeStatus(base, token, account = selectedWhatsAppAccount) {
-      let lastState = null;
-      let shownQr = "";
-      for (let i = 0; i < 60; i++) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        try {
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status?account=${account}`, { headers: { "Authorization": `Bearer ${token}` } });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || "Falha ao consultar conexão.");
-          lastState = data;
-          updateWaConnectionStatus(data.state, account);
-          const box = document.getElementById("wa-qr-box");
-          if (data.state === "connected") { box.innerHTML = `<strong style='color:#15803D;'>Linha ${account === "primary" ? "1" : "2"} conectada: ${escapeHtml(data.phone || "WhatsApp")}</strong>`; return; }
-          if (data.qr && data.qr !== shownQr) {
-            shownQr = data.qr;
-            box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
-            new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
-          }
-          if (data.state === "logged_out" || data.state === "error") { box.innerHTML = `<p>${data.error || "Sessão encerrada. Gere um novo QR Code."}</p>`; return; }
-        } catch (e) { document.getElementById("wa-qr-box").innerHTML = `<p>${e.message}</p>`; return; }
+        if (!isCurrentWaView(context)) {
+          if (context.user === currentUser && context.slug === currentSlug) void refreshWaBridgeStatus();
+          return;
+        }
+        displayWaSession(data);
+        if (action === "disconnect") {
+          showToast("Linha desconectada.", "success");
+          return;
+        }
+        if (data.state !== "connecting" && data.state !== "qr") return;
+        for (let attempt = 0; attempt < 60; attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          if (!isCurrentWaView(context)) return;
+          data = await getWaSession(context, "status", token);
+          if (!isCurrentWaView(context)) return;
+          displayWaSession(data);
+          if (!["connecting", "qr", "disconnected"].includes(data.state)) return;
+        }
+        if (isCurrentWaView(context)) showToast("Se o QR Code expirou, clique em Exibir QR Code novamente.", "warning");
+      } catch (error) {
+        if (!context || isCurrentWaView(context)) {
+          box.textContent = error.message;
+          updateWaConnectionStatus("unavailable");
+        }
       }
-      const box = document.getElementById("wa-qr-box");
-      if (lastState?.state === "qr" || lastState?.state === "connecting") box.insertAdjacentHTML("beforeend", `<p style="margin-top:10px;color:#64748B;">Ainda aguardando a conexão da Linha ${account === "primary" ? "1" : "2"}. Se o QR expirar, solicite outro.</p>`);
-      else box.innerHTML = `<p>${lastState?.error || "A linha não respondeu dentro do prazo. Confira o serviço Railway e tente novamente."}</p>`;
-    }
-    async function connectRailwayWhatsApp(account = selectedWhatsAppAccount) {
-      account = account === "secondary" ? "secondary" : "primary";
-      const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
-      const box = document.getElementById("wa-qr-box");
-      if (!base) { showToast("Informe a URL pública do serviço Railway.", "warning"); return; }
-      if (!currentUser) { showToast("Entre na conta da loja para conectar o WhatsApp.", "warning"); return; }
-      box.innerHTML = "<p>Iniciando conexão com o WhatsApp…</p>";
-      try {
-        const token = await currentUser.getIdToken();
-        const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/connect?account=${account}`, { method: "POST", headers: { "Authorization": `Bearer ${token}` } });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || "Não foi possível iniciar a conexão.");
-        if (data.qr) {
-          box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
-          new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
-        } else box.innerHTML = `<p>${data.state === "connected" ? "WhatsApp conectado." : "Aguardando QR Code do WhatsApp…"}</p>`;
-        updateWaConnectionStatus(data.state, account);
-        await pollWaBridgeStatus(base, token, account);
-      } catch (e) { box.textContent = e.message; box.style.color = "#DC2626"; showToast(e.message, "error"); }
     }
     async function dispatchWhatsAppMessage(phone, message, silent = false, account = null) {
       let digits = String(phone).replace(/\D/g, "");
@@ -3334,9 +3375,12 @@
           const base = String(w.apiUrl || "").trim().replace(/\/+$/, "");
           if (!base) throw new Error("Informe a URL do serviço Railway.");
           const token = await currentUser.getIdToken();
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/send`, {
+          const slug = currentSlug;
+          const sendingAccount = account === "secondary" || (!account && w.defaultAccount === "secondary") ? "secondary" : "primary";
+          if (sendingAccount === "secondary") await getWaSession({ base, slug, account:sendingAccount }, "status", token);
+          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(slug)}/whatsapp/send`, {
             method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-            body: JSON.stringify({ phone: digits, text: message, account: account === "secondary" || (!account && w.defaultAccount === "secondary") ? "secondary" : "primary" })
+            body: JSON.stringify({ phone: digits, text: message, account:sendingAccount })
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || data.accepted !== true) throw new Error(data.error || "Falha ao enviar mensagem.");
@@ -3686,7 +3730,7 @@
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
       startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
-      deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, selectWhatsAppAccount, copyTag, clearSimChat, sendSimMessage, lookupCustomerCep, handleCustomerCepInput,
+      deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, disconnectRailwayWhatsApp, selectWhatsAppAccount, copyTag, clearSimChat, sendSimMessage, lookupCustomerCep, handleCustomerCepInput,
       handleStoreImageUpload, saveStoreSettings, exportBackupJSON, autoSlugifySaas, createSaasTenant, copyTenantLink, toggleTenantStatus, manageTenantAsMaster,
       openEditTenantModal, closeEditTenantModal, saveTenantEdit, deleteSaasTenant,
       openImportMenuModal, closeImportMenuModal, processImportMenuJson
