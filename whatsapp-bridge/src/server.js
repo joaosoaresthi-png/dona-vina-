@@ -454,8 +454,9 @@ const courierStore = slug => db.collection('stores').doc(slug);
 const courierRecord = (slug, id) => courierStore(slug).collection('courierRegistry').doc(id);
 const liveCourierPositions = new Map();
 const courierPositionKey = (slug, id) => slug + ':' + id;
+const courierPositionRetentionMs = 20 * 60_000;
 setInterval(() => {
-  for (const [key, point] of liveCourierPositions) if (Date.now() - point.updatedAt >= 90_000) liveCourierPositions.delete(key);
+  for (const [key, point] of liveCourierPositions) if (Date.now() - point.updatedAt >= courierPositionRetentionMs) liveCourierPositions.delete(key);
 }, 60_000).unref();
 const tokenDigest = value => createHash('sha256').update(value).digest('hex');
 function courierToken(slug, kind, id) {
@@ -580,7 +581,8 @@ app.get('/api/stores/:slug/couriers/positions', authorize, courierHandler(async 
   const riders = Array.isArray(req.store.motoboys) ? req.store.motoboys : [];
   const positions = riders.map(rider => {
     const point = liveCourierPositions.get(courierPositionKey(req.slug, rider.id));
-    return { id:rider.id, name:rider.name, point:point && Date.now() - point.updatedAt < 90_000 ? point : null };
+    const age = point ? Date.now() - point.updatedAt : Infinity;
+    return { id:rider.id, name:rider.name, point:age < courierPositionRetentionMs ? point : null, live:age < 60_000 };
   });
   res.json({ positions });
 }));
