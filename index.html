@@ -141,7 +141,23 @@
     .pdv-switcher button { padding: 9px 14px; border-radius: 9px; color: #526176; font-size: 0.84rem; font-weight: 750; }
     .pdv-switcher button.active { background: #fff; color: #0F172A; box-shadow: 0 2px 8px rgba(15,23,42,0.09); }
     .logistics-layout { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(280px,0.8fr); gap: 18px; align-items: start; }
-    .fleet-bike-icon { display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dcfce7;box-shadow:0 2px 8px #0f172a50;font-size:20px; }
+    .logistics-map-frame { position:relative;overflow:hidden;border:1px solid #d9e0df;border-radius:16px;background:#e6ecea; }
+    .logistics-map-frame .delivery-neighborhood-map { border:0;border-radius:0; }
+    .logistics-basemap { background:#e6ecea; }
+    .logistics-basemap .leaflet-tile-pane { filter:saturate(.23) contrast(.88) brightness(1.06); }
+    .logistics-basemap .leaflet-bar { overflow:hidden;border:1px solid #d9e0df;border-radius:10px;box-shadow:0 3px 14px #17252218; }
+    .logistics-basemap .leaflet-bar a { color:#23352f; }
+    .logistics-basemap .leaflet-tooltip.map-point-label { border:1px solid #d9e0df;border-radius:8px;background:#fff;color:#182823;font-weight:700;box-shadow:0 3px 12px #18282320; }
+    .fleet-bike-icon { display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#1b342d;box-shadow:0 2px 10px #17252250;font-size:18px; }
+    .fleet-bike-icon span { display:block;filter:grayscale(1) brightness(2.1); }
+    .fleet-bike-icon.is-selected { outline:3px solid #eeaa67;background:#192622; }
+    .fleet-map-detail { position:absolute;z-index:2;left:12px;bottom:26px;max-width:calc(100% - 24px);width:260px;padding:11px 13px;border:1px solid #d9e0df;border-radius:12px;background:#fff;box-shadow:0 4px 20px #23352f20;font-size:.8rem; }
+    .fleet-map-detail strong { display:block;font-size:.88rem; }
+    .fleet-map-detail p { margin:3px 0;color:#455951; }
+    .fleet-map-detail a { display:inline-block;margin-top:4px;color:#174b3e;font-weight:700; }
+    .fleet-map-detail small { display:block;color:#536760; }
+    .fleet-rider-button { flex:1;min-width:0;text-align:left;color:#183a30;font-weight:750; }
+    .fleet-rider-button[aria-pressed="true"] { text-decoration:underline;text-underline-offset:3px; }
     .dispatch-order { border: 1px solid #DCE4EE; border-left: 4px solid #128C7E; border-radius: 14px; padding: 15px; background: #fff; display: grid; gap: 12px; }
     .dispatch-order + .dispatch-order { margin-top: 10px; }
     .dispatch-order-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
@@ -724,7 +740,10 @@
           <div class="panel-card" style="margin-bottom:18px;">
             <h3>Motoboys no mapa</h3>
             <p id="fleet-map-status" style="font-size:.82rem;color:var(--text-muted);margin:6px 0 12px;"></p>
-            <div id="fleet-map" class="delivery-neighborhood-map" style="height:360px;" aria-label="Localização compartilhada pelos motoboys"></div>
+            <div class="logistics-map-frame">
+              <div id="fleet-map" class="delivery-neighborhood-map logistics-basemap" style="height:clamp(320px,55vh,520px);" aria-label="Localização compartilhada pelos motoboys"></div>
+              <aside id="fleet-map-detail" class="fleet-map-detail hidden"></aside>
+            </div>
             <div id="fleet-riders" aria-live="off" style="margin-top:12px;"></div>
           </div>
           <div class="panel-card" style="margin-bottom:18px;">
@@ -738,7 +757,7 @@
               <button id="delivery-undo-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="undoDeliveryPoint()">Desfazer ponto</button>
               <button id="delivery-cancel-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="cancelDeliveryDrawing()">Cancelar</button>
             </div>
-            <div id="pdv-delivery-map" class="delivery-neighborhood-map hidden" aria-label="Mapa das áreas de entrega"></div>
+            <div id="pdv-delivery-map" class="delivery-neighborhood-map logistics-basemap hidden" aria-label="Mapa das áreas de entrega"></div>
             <form id="delivery-pin-form" class="delivery-zone-form hidden" onsubmit="saveDeliveryCoordinates(event)">
               <div>
                 <label class="form-label" for="delivery-pin-coordinates">Coordenadas do imóvel</label>
@@ -2514,13 +2533,64 @@
       } catch (err) { showToast(err.message, "error"); }
     }
 
-    let fleetMap, fleetLayers, fleetTimer, fleetBusy = false, fleetStore = "";
+    let fleetMap, fleetLayers, fleetDestinationLayer, fleetTimer, fleetBusy = false, fleetStore = "";
+    let selectedFleetRider = null;
+    const fleetMarkers = new Map();
+    function renderFleetDestination(focus = false) {
+      const detail = document.getElementById("fleet-map-detail");
+      detail.replaceChildren();
+      detail.classList.add("hidden");
+      fleetDestinationLayer?.clearLayers();
+      for (const [id, marker] of fleetMarkers) marker.getElement()?.classList.toggle("is-selected", id === selectedFleetRider);
+      for (const button of document.querySelectorAll("[data-fleet-rider]")) {
+        button.setAttribute("aria-pressed", String(button.dataset.fleetRider === selectedFleetRider));
+      }
+      const marker = fleetMarkers.get(selectedFleetRider);
+      if (!marker) return;
+      const from = marker.getLatLng();
+      const rider = (currentStore.motoboys || []).find(item => item.id === selectedFleetRider);
+      const runs = currentOrders.filter(order => order.type === "delivery" && order.status === "entrega" && order.motoboyId === selectedFleetRider)
+        .sort((a, b) => Number(a.courierDepartedAt || a.createdTimestamp || 0) - Number(b.courierDepartedAt || b.createdTimestamp || 0));
+      const run = runs[0];
+      const name = document.createElement("strong");
+      name.textContent = rider?.name || "Motoboy";
+      const status = document.createElement("p");
+      status.textContent = run ? "Pedido " + run.id + " em entrega" + (runs.length > 1 ? " · " + runs.length + " corridas abertas" : "") : "Sem corrida em entrega.";
+      detail.append(name, status);
+      detail.classList.remove("hidden");
+      const destination = geographicPoint(run?.deliveryPoint?.lat, run?.deliveryPoint?.lng);
+      if (destination) {
+        window.L.polyline([from, destination], { color:"#273b34", weight:2.5, dashArray:"5 7", interactive:false }).addTo(fleetDestinationLayer);
+        window.L.circleMarker(destination, { color:"#fff", weight:2, radius:7, fillColor:"#a85327", fillOpacity:1 })
+          .bindTooltip("Destino", { direction:"right", permanent:true, className:"map-point-label" }).addTo(fleetDestinationLayer);
+        const hint = document.createElement("small");
+        hint.textContent = "Linha pontilhada: ligação direta ao destino.";
+        detail.append(hint);
+      }
+      if (run?.address || destination) {
+        const route = document.createElement("a");
+        route.href = courierRouteUrl(run, from);
+        route.target = "_blank";
+        route.rel = "noopener noreferrer";
+        route.textContent = "Ver trajeto no Maps";
+        detail.append(route);
+      }
+      if (focus && destination) fleetMap.fitBounds([from, destination], { paddingTopLeft:[30,55], paddingBottomRight:[30,125], maxZoom:16 });
+      else if (focus) fleetMap.setView(from, 16);
+    }
+    function selectFleetRider(id) {
+      selectedFleetRider = id;
+      renderFleetDestination(true);
+    }
     function setFleetTracking(active) {
       clearInterval(fleetTimer);
       document.getElementById("courier-invite-result").classList.add("hidden");
       document.getElementById("courier-invite-link").value = "";
       if (!active) {
         fleetLayers?.clearLayers();
+        fleetMarkers.clear();
+        selectedFleetRider = null;
+        renderFleetDestination();
         document.getElementById("fleet-riders").replaceChildren();
         fleetStore = "";
         fleetMapHasLivePins = false;
@@ -2545,13 +2615,18 @@
             maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           }).addTo(fleetMap);
           fleetLayers = leaflet.layerGroup().addTo(fleetMap);
+          fleetDestinationLayer = leaflet.layerGroup().addTo(fleetMap);
         }
         const points = [];
         const storePoint = storeDeliveryPoint();
         if (storePoint) points.push(storePoint);
+        const focusedRider = document.activeElement?.dataset.fleetRider;
         fleetLayers.clearLayers();
-        if (storePoint) leaflet.circleMarker(storePoint, { radius:7 }).bindTooltip("Loja").addTo(fleetLayers);
-        const icon = leaflet.divIcon({ html:"🛵", className:"fleet-bike-icon", iconSize:[34,34], iconAnchor:[17,17] });
+        fleetMarkers.clear();
+        if (fleetStore !== slug) selectedFleetRider = null;
+        if (storePoint) leaflet.circleMarker(storePoint, { color:"#fff", weight:2, radius:6, fillColor:"#456e5c", fillOpacity:1 })
+          .bindTooltip("Loja", { className:"map-point-label" }).addTo(fleetLayers);
+        const icon = leaflet.divIcon({ html:'<span aria-hidden="true">🛵</span>', className:"fleet-bike-icon", iconSize:[34,34], iconAnchor:[17,17] });
         const list = document.getElementById("fleet-riders");
         list.replaceChildren();
         let sharing = 0;
@@ -2559,15 +2634,27 @@
           const row = document.createElement("div");
           const point = geographicPoint(rider.point?.lat, rider.point?.lng);
           row.className = "rider-row";
-          row.textContent = rider.name + (point ? " · atualização há " + Math.max(0, Math.round((Date.now() - rider.point.updatedAt) / 1000)) + " s" : " · localização indisponível");
+          const note = document.createElement("small");
+          note.textContent = point ? "Atualizado há " + Math.max(0, Math.round((Date.now() - rider.point.updatedAt) / 1000)) + " s" : "Localização indisponível";
           row.style.padding = "6px 0";
           if (point) {
             sharing++;
             points.push(point);
             const label = document.createElement("span");
             label.textContent = rider.name;
-            leaflet.marker(point, { icon }).bindTooltip(label, { permanent:true, direction:"top" }).addTo(fleetLayers);
-          }
+            const marker = leaflet.marker(point, { icon, title:rider.name, alt:rider.name })
+              .bindTooltip(label, { permanent:true, direction:"top", offset:[0,-18], className:"map-point-label" }).addTo(fleetLayers);
+            marker.on("click", () => selectFleetRider(rider.id));
+            fleetMarkers.set(rider.id, marker);
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "fleet-rider-button";
+            button.dataset.fleetRider = rider.id;
+            button.textContent = rider.name;
+            button.addEventListener("click", () => selectFleetRider(rider.id));
+            row.append(button);
+          } else row.textContent = rider.name;
+          row.append(note);
           list.append(row);
         }
         if (fleetStore !== slug || (!fleetMapHasLivePins && sharing)) {
@@ -2578,10 +2665,14 @@
         }
         fleetMapHasLivePins = sharing > 0;
         fleetMap.invalidateSize({ pan:false });
+        renderFleetDestination();
+        if (focusedRider) [...list.querySelectorAll("[data-fleet-rider]")].find(button => button.dataset.fleetRider === focusedRider)?.focus({ preventScroll:true });
         status.textContent = sharing ? sharing + " motoboy(s) compartilhando · mapa atualizado a cada 8 s" : "Nenhum motoboy está compartilhando a localização.";
       } catch (err) {
         if (currentUser === user && currentSlug === slug) {
           fleetLayers?.clearLayers();
+          fleetMarkers.clear();
+          renderFleetDestination();
           document.getElementById("fleet-riders").replaceChildren();
           fleetMapHasLivePins = false;
           status.textContent = err.message;
@@ -2648,7 +2739,6 @@
         const list = document.getElementById("courier-runs");
         list.replaceChildren();
         if (!data.runs.length) list.innerHTML = '<div class="panel-card">Nenhuma corrida atribuída no momento.</div>';
-        const from = geographicPoint(data.storePoint?.lat, data.storePoint?.lng);
         for (const run of data.runs) {
           const card = document.createElement("article");
           card.className = "panel-card";
@@ -2663,13 +2753,10 @@
           if (run.status !== "concluido") {
             const actions = document.createElement("div");
             actions.className = "delivery-map-actions";
-            const to = geographicPoint(run.deliveryPoint?.lat, run.deliveryPoint?.lng);
-            const origin = from ? from.lat + "," + from.lng : data.storeAddress;
-            const destination = to ? to.lat + "," + to.lng : run.address;
             const route = document.createElement("a");
             route.className = "btn btn-outline btn-sm";
             route.textContent = "Abrir rota";
-            route.href = "https://www.google.com/maps/dir/?" + new URLSearchParams({ api:"1", destination:destination || "", travelmode:"driving", ...(origin ? { origin } : {}) });
+            route.href = courierRouteUrl(run);
             route.target = "_blank"; route.rel = "noopener noreferrer";
             actions.append(route);
             const phone = normalizeWhatsAppPhone(run.customerPhone);
@@ -2994,19 +3081,19 @@
         mapCenterKey = centerKey;
       }
       areaLayers.clearLayers();
-      if (point) leaflet.circleMarker(point, { radius:8, color:"#fff", weight:2, fillColor:savedPoint ? "#2563eb" : "#64748b", fillOpacity:1, interactive:false }).addTo(areaLayers);
+      if (point) leaflet.circleMarker(point, { radius:7, color:"#fff", weight:2, fillColor:savedPoint ? "#1b342d" : "#64748b", fillOpacity:1, interactive:false }).addTo(areaLayers);
       for (const [index, zone] of (currentStore.deliveryNeighborhoods || []).entries()) {
         if (!(zone.boundary?.length >= 3) || drawing?.index === index) continue;
         const label = document.createElement("span");
         label.textContent = zone.name + " · " + formatBRL(zone.fee);
-        leaflet.polygon(zone.boundary, { color:"#15803d", fillOpacity:.22, interactive:!drawing })
-          .bindTooltip(label).on("click", () => beginDeliveryDrawing(index)).addTo(areaLayers);
+        leaflet.polygon(zone.boundary, { color:"#25483d", weight:2.5, fillColor:"#8fbb9f", fillOpacity:.30, interactive:!drawing })
+          .bindTooltip(label, { className:"map-point-label", sticky:true }).on("click", () => beginDeliveryDrawing(index)).addTo(areaLayers);
       }
       if (drawing?.points.length) {
         const points = drawing.points;
-        if (points.length >= 3) leaflet.polygon(points, { color:"#2563eb", interactive:false }).addTo(areaLayers);
-        else leaflet.polyline(points, { color:"#2563eb", interactive:false }).addTo(areaLayers);
-        for (const vertex of points) leaflet.circleMarker(vertex, { radius:4, interactive:false }).addTo(areaLayers);
+        if (points.length >= 3) leaflet.polygon(points, { color:"#98582a", fillColor:"#e8ae75", fillOpacity:.24, dashArray:"6 4", interactive:false }).addTo(areaLayers);
+        else leaflet.polyline(points, { color:"#98582a", dashArray:"6 4", interactive:false }).addTo(areaLayers);
+        for (const vertex of points) leaflet.circleMarker(vertex, { radius:4, color:"#fff", weight:1.5, fillColor:"#98582a", fillOpacity:1, interactive:false }).addTo(areaLayers);
       }
       updateDeliveryDrawingControls();
       status.textContent = drawing?.mode === "pin" ? "Clique no imóvel no mapa ou cole as coordenadas para salvar o ponto da loja." :
@@ -3203,6 +3290,15 @@
       finally { renderPdvLogistics(); }
     }
 
+    function courierRouteUrl(order, originPoint = null) {
+      const point = geographicPoint(order.deliveryPoint?.lat, order.deliveryPoint?.lng);
+      const destination = point ? point.lat + "," + point.lng : order.address;
+      // With no origin, Maps uses the device's current position when available.
+      return "https://www.google.com/maps/dir/?" + new URLSearchParams({
+        api:"1", destination:destination || "", travelmode:"driving",
+        ...(originPoint ? { origin:originPoint.lat + "," + originPoint.lng } : { dir_action:"navigate" })
+      });
+    }
     async function sendRiderRoute(key) {
       const order = currentOrders.find(o => (o.firestoreId || o.id) === key);
       if (!order) return;
@@ -3210,11 +3306,7 @@
       const rider = (currentStore.motoboys || []).find(r => r.id === order.motoboyId);
       if (!rider) { showToast("Escolha um motoboy antes de enviar a rota.", "warning"); return; }
       if (!order.address || order.address === "Retirada no Balcão") { showToast("Este pedido não tem endereço de entrega.", "warning"); return; }
-      const from = storeDeliveryPoint();
-      const to = geographicPoint(order.deliveryPoint?.lat, order.deliveryPoint?.lng);
-      const origin = from ? from.lat + "," + from.lng : [currentStore.address, formatCep(currentStore.storeCep)].filter(Boolean).join(", ");
-      const destination = to ? to.lat + "," + to.lng : order.address;
-      const route = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+      const route = courierRouteUrl(order);
       const items = (order.items || []).map(i => `${i.qty}× ${i.name}`).join(", ");
       const distance = order.deliveryDistanceKm || order.deliveryRadiusKm;
       const distanceLine = distance ? `\nEstimativa de distância: ${distance} km` : "";
