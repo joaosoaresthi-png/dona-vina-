@@ -712,6 +712,15 @@
               <button id="delivery-cancel-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="cancelDeliveryDrawing()">Cancelar</button>
             </div>
             <div id="pdv-delivery-map" class="delivery-neighborhood-map hidden" aria-label="Mapa das áreas de entrega"></div>
+            <form id="delivery-pin-form" class="delivery-zone-form hidden" onsubmit="saveDeliveryCoordinates(event)">
+              <div>
+                <label class="form-label" for="delivery-pin-coordinates">Coordenadas do imóvel</label>
+                <input id="delivery-pin-coordinates" class="form-input" type="text" maxlength="80" required autocomplete="off" placeholder="Latitude, longitude" aria-describedby="delivery-pin-help" />
+              </div>
+              <a id="delivery-pin-address-link" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">Buscar endereço no Google Maps</a>
+              <button id="delivery-pin-save-btn" type="submit" class="btn btn-primary btn-sm">Salvar coordenadas</button>
+              <p id="delivery-pin-help" style="flex-basis:100%;font-size:.8rem;color:var(--text-muted);">No computador, clique com o botão direito no imóvel no Google Maps e clique nos números para copiá-los. Cole os dois números aqui.</p>
+            </form>
             <form id="delivery-zone-form" class="delivery-zone-form hidden" onsubmit="saveDeliveryArea(event)">
               <div><label class="form-label" for="delivery-neighborhood-name">Nome da área</label><input id="delivery-neighborhood-name" class="form-input" maxlength="80" required placeholder="Ex.: Carmem" /></div>
               <div><label class="form-label" for="delivery-neighborhood-fee">Taxa (R$)</label><input id="delivery-neighborhood-fee" type="number" class="form-input" min="0" step="0.01" required /></div>
@@ -2497,18 +2506,19 @@
         deviceAccuracyCircle?.remove();
         deviceAccuracyCircle = null;
       }
-      const canOpenMap = cep.length === 8;
+      const address = String(currentStore.address || "").trim();
+      const canOpenMap = cep.length === 8 || Boolean(address);
       const leaflet = window.L;
       container.classList.toggle("hidden", !canOpenMap || !leaflet);
       updateDeliveryDrawingControls();
       if (!canOpenMap || !leaflet) {
-        status.textContent = canOpenMap ? "Não foi possível carregar o mapa. Atualize a página e tente novamente." : "Salve o CEP da loja em Configurações da Loja para abrir o mapa.";
+        status.textContent = canOpenMap ? "Não foi possível carregar o mapa. Atualize a página e tente novamente." : "Salve o endereço ou o CEP da loja em Configurações da Loja para abrir o mapa.";
         return;
       }
       const saved = currentStore.deliveryMapPin;
       const savedPoint = saved?.cep === cep ? geographicPoint(saved.lat, saved.lng) : null;
       if (!mapCenterKey) status.textContent = "Localizando a região da loja…";
-      const point = savedPoint || (await locateCep(cep).catch(() => null))?.point;
+      const point = savedPoint || (cep.length === 8 ? (await locateCep(cep).catch(() => null))?.point : null);
       if (version !== mapRenderVersion || currentSlug !== slug || !status.offsetParent) return;
       const centerKey = key + ":" + (savedPoint ? "pin" : "cep") + (point ? ":" + point.lat + ":" + point.lng : "");
       if (!logisticsMap) {
@@ -2543,10 +2553,10 @@
         for (const vertex of points) leaflet.circleMarker(vertex, { radius:4, interactive:false }).addTo(areaLayers);
       }
       updateDeliveryDrawingControls();
-      status.textContent = drawing?.mode === "pin" ? "Clique no mapa para salvar o ponto da loja." :
+      status.textContent = drawing?.mode === "pin" ? "Clique no imóvel no mapa ou cole as coordenadas para salvar o ponto da loja." :
         drawing?.locked ? "Edite o nome ou a taxa. Para alterar a demarcação, clique em Redesenhar contorno." :
         drawing ? "Clique nos cantos da área em sequência. Com três ou mais pontos, informe a taxa e salve." :
-        !point ? "O CEP da loja voltou sem coordenadas. Navegue até a loja e use Ajustar ponto da loja." :
+        !point ? "Use Ajustar ponto da loja para buscar o endereço e salvar as coordenadas." :
         tileFailure ? "Algumas ruas do mapa não carregaram." :
         "Desenhe o contorno de um bairro para definir onde a taxa vale. Em áreas sobrepostas, vale a menor taxa.";
       if (!drawing && !geographicDeliveryEnabled()) status.textContent += " Ao salvar a primeira área, o checkout passa a usar as demarcações do mapa.";
@@ -2561,6 +2571,8 @@
       document.getElementById("delivery-undo-btn").classList.toggle("hidden", !drawing?.points.length || !!drawing.locked);
       document.getElementById("delivery-clear-btn").classList.toggle("hidden", !drawing?.locked);
       document.getElementById("delivery-zone-form").classList.toggle("hidden", drawing?.mode !== "area");
+      document.getElementById("delivery-pin-form").classList.toggle("hidden", drawing?.mode !== "pin");
+      document.getElementById("delivery-pin-save-btn").disabled = !!drawing?.saving;
     }
     function beginDeliveryDrawing(index = null) {
       if (!mapCenterKey) { showToast("Aguarde o mapa carregar.", "warning"); return; }
@@ -2568,6 +2580,12 @@
       const zone = Number.isInteger(index) ? currentStore.deliveryNeighborhoods?.[index] : null;
       const points = [...(zone?.boundary || [])];
       drawing = { mode: index === "pin" ? "pin" : "area", index:zone ? index : null, id:zone?.id, points, locked:points.length >= 3 };
+      if (drawing.mode === "pin") {
+        document.getElementById("delivery-pin-coordinates").value = "";
+        const cep = normalizeCep(currentStore.storeCep);
+        const query = [String(currentStore.address || "").trim(), cep.length === 8 ? formatCep(cep) : "", "Brasil"].filter(Boolean).join(", ");
+        document.getElementById("delivery-pin-address-link").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
+      }
       document.getElementById("delivery-neighborhood-name").value = zone?.name || "";
       document.getElementById("delivery-neighborhood-fee").value = zone?.fee ?? "";
       if (zone?.boundary?.length >= 3) logisticsMap.fitBounds(window.L.latLngBounds(zone.boundary), { padding:[24,24], maxZoom:17 });
@@ -2599,11 +2617,32 @@
         void renderDeliveryNeighborhoodMap();
         return;
       }
+      await saveDeliveryMapPin(point);
+    }
+    async function saveDeliveryCoordinates(event) {
+      event.preventDefault();
+      const value = document.getElementById("delivery-pin-coordinates").value.trim();
+      const match = value.match(/^([+-]?\d+(?:\.\d+)?)\s*,\s*([+-]?\d+(?:\.\d+)?)$/);
+      const point = match && geographicPoint(match[1], match[2]);
+      if (!point || Math.abs(point.lat) > 85) {
+        showToast("Cole a latitude e a longitude em formato decimal, separadas por vírgula.", "warning");
+        return;
+      }
+      await saveDeliveryMapPin(point);
+    }
+    async function saveDeliveryMapPin(point) {
       const active = drawing, slug = currentSlug, cep = normalizeCep(currentStore.storeCep);
+      if (active?.mode !== "pin" || active.saving || mapStoreKey !== slug + ":" + cep) return;
       active.saving = true;
+      updateDeliveryDrawingControls();
       try {
         await updateDoc(doc(db, "stores", slug), { deliveryMapPin: { cep, ...point } });
-        if (drawing === active) drawing = null;
+        if (drawing === active) {
+          drawing = null;
+          deviceAccuracyCircle?.remove();
+          deviceAccuracyCircle = null;
+          logisticsMap.setView(point, 17);
+        }
         showToast("Ponto da loja salvo.", "success");
       } catch {
         showToast("Não foi possível salvar o ponto da loja.", "error");
@@ -3509,7 +3548,7 @@
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
       switchPdvView, addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
-      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice,
+      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, saveDeliveryCoordinates,
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
       startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
