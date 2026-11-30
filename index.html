@@ -1693,14 +1693,33 @@
     function playNewOrderChime() {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator(), gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.14);
-        gain.gain.setValueAtTime(0.18, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-        osc.connect(gain); gain.connect(ctx.destination);
-        osc.start(); osc.stop(ctx.currentTime + 0.45);
+        const start = ctx.currentTime + 0.02;
+        const strikes = [
+          { frequency:880, delay:0, duration:0.46 },
+          { frequency:659.25, delay:0.28, duration:0.65 }
+        ];
+        // The higher partials fade first, giving each strike a metallic attack.
+        const partials = [
+          { ratio:1, volume:0.26, decay:1 },
+          { ratio:2.76, volume:0.08, decay:0.38 },
+          { ratio:4.05, volume:0.035, decay:0.22 }
+        ];
+        for (const { frequency, delay, duration } of strikes) {
+          const hit = start + delay;
+          for (const { ratio, volume, decay } of partials) {
+            const tone = ctx.createOscillator();
+            const gain = ctx.createGain();
+            tone.frequency.value = frequency * ratio;
+            gain.gain.setValueAtTime(0.0001, hit);
+            gain.gain.linearRampToValueAtTime(volume, hit + 0.006);
+            gain.gain.exponentialRampToValueAtTime(0.0001, hit + duration * decay);
+            tone.connect(gain);
+            gain.connect(ctx.destination);
+            if (delay && ratio === 1) tone.onended = () => void ctx.close().catch(() => {});
+            tone.start(hit);
+            tone.stop(hit + duration * decay);
+          }
+        }
       } catch (e) {}
     }
 
