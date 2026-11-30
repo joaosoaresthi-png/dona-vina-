@@ -689,8 +689,6 @@ app.delete('/api/stores/:slug/orders/:orderId', authorize, async (req, res) => {
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(orderId)) return res.status(400).json({ error: 'Identificador de pedido inválido.' });
   try {
     const ref = db.collection('stores').doc(req.slug).collection('orders').doc(orderId);
-    const snapshot = await ref.get();
-    if (!snapshot.exists) return res.status(404).json({ error: 'Pedido não encontrado.' });
     await ref.delete();
     logger.info({ slug: req.slug, orderId, email: req.authUser.email }, 'Pedido apagado pelo usuário autorizado da loja');
     res.json({ ok: true, orderId });
