@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
@@ -40,7 +41,7 @@ async function authorize(req, res, next) {
     if (!snap.exists) return res.status(404).json({ error: 'Loja não encontrada.' });
     const email = String(user.email || '').toLowerCase();
     if (email !== MASTER_EMAIL && (!email || email !== String(snap.get('ownerEmail') || '').toLowerCase())) return res.status(403).json({ error: 'Sem acesso a esta loja.' });
-    req.slug = slug; req.authUser = user; next();
+    req.slug = slug; req.authUser = user; req.store = snap.data(); next();
   } catch (e) { res.status(e.status || 401).json({ error: e.status ? e.message : 'Sessão inválida ou expirada.' }); }
 }
 function phoneDigits(value) { let d = String(value || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d.startsWith('55') && d.length >= 12 && d.length <= 13 ? d : null; }
@@ -52,6 +53,65 @@ function brazilianCandidates(digits) {
     return [digits, digits.slice(0, 4) + '9' + digits.slice(4)];
   }
   return [digits];
+}
+function customerIdentity(jid) {
+  const match = /^(\d+)(?::\d+)?@(s\.whatsapp\.net|c\.us|hosted|lid|hosted\.lid)$/.exec(String(jid || ''));
+  if (!match) return null;
+  const [, user, domain] = match;
+  if (domain.endsWith('lid')) return 'lid:' + user;
+  // The ninth digit in Brazilian mobile numbers can be absent in a WhatsApp JID.
+  const phone = user.replace(/^(55\d{2})9([6-9]\d{7})$/, '$1$2');
+  return 'pn:' + phone;
+}
+function customerLineRefs(slug, jids) {
+  const identities = new Set(jids.map(customerIdentity).filter(Boolean));
+  return [...identities].map(identity => {
+    const id = createHash('sha256').update(slug + ':' + identity).digest('hex');
+    return db.collection('whatsappCustomerLines').doc(id);
+  });
+}
+function earliestCustomerLine(records) {
+  return records.map(record => record.data()).filter(entry => entry && ['primary', 'secondary'].includes(entry.account))
+    .sort((a, b) => a.firstSeenAt - b.firstSeenAt)[0];
+}
+async function rememberCustomerLine(slug, account, key, firstSeenAt) {
+  const jid = key.remoteJid;
+  const identity = customerIdentity(jid);
+  if (!identity) return;
+  const jids = [jid, key.remoteJidAlt];
+  if (identity.startsWith('lid:') && !customerIdentity(key.remoteJidAlt)?.startsWith('pn:')) {
+    const mapping = sessionFor(slug, account).socket?.signalRepository?.lidMapping;
+    try { jids.push(await mapping?.getPNForLID(jid)); }
+    catch (err) { logger.warn({ err, slug, account }, 'Não foi possível resolver o número do contato'); }
+  }
+  const refs = customerLineRefs(slug, jids);
+  await db.runTransaction(async tx => {
+    const records = await tx.getAll(...refs);
+    const existing = earliestCustomerLine(records);
+    const first = existing && existing.firstSeenAt <= firstSeenAt ? existing : { account, firstSeenAt };
+    records.forEach((record, index) => {
+      const data = record.data();
+      if (data?.account !== first.account || data?.firstSeenAt !== first.firstSeenAt) tx.set(refs[index], first);
+    });
+  });
+}
+async function customerAccount(slug, phone, fallback) {
+  const jids = [phone + '@s.whatsapp.net'];
+  for (const account of ['primary', 'secondary']) {
+    const keys = sessionFor(slug, account).authKeys;
+    if (!keys) continue;
+    const mappings = await keys.get('lid-mapping', brazilianCandidates(phone));
+    for (const lid of Object.values(mappings)) if (/^\d+$/.test(String(lid))) jids.push(lid + '@lid');
+  }
+  let line = earliestCustomerLine(await db.getAll(...customerLineRefs(slug, jids)));
+  if (!line && jids.length === 1) {
+    const session = ['primary', 'secondary'].map(account => sessionFor(slug, account)).find(s => s.state === 'connected' && s.socket);
+    const lid = await session?.socket.signalRepository?.lidMapping?.getLIDForPN(jids[0]);
+    if (customerIdentity(lid)?.startsWith('lid:')) {
+      line = earliestCustomerLine(await db.getAll(...customerLineRefs(slug, [lid])));
+    }
+  }
+  return line?.account || accountOf(fallback);
 }
 function isBotTrigger(text) {
   const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
@@ -164,6 +224,12 @@ async function incoming(slug, account, msg) {
   if (!id || !jid || msg.key.fromMe || jid === 'status@broadcast' || jid.endsWith('@g.us') || seen.has(seenId)) return;
   seen.add(seenId); if (seen.size > 2000) seen.delete(seen.values().next().value);
   const m = msg.message || {}; const text = m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '';
+  if (msg.message && !m.protocolMessage && !m.reactionMessage) {
+    const receivedAt = Date.now();
+    const sentAt = Number(msg.messageTimestamp) * 1000;
+    await rememberCustomerLine(slug, account, msg.key, sentAt > 0 && sentAt <= receivedAt ? sentAt : receivedAt)
+      .catch(err => logger.error({ err, slug, account }, 'Falha ao registrar a linha do cliente'));
+  }
   if (!text.trim()) return;
   try {
     const s = sessionFor(slug, account);
@@ -182,6 +248,7 @@ async function start(slug, account = 'primary') {
   s.starting = (async () => {
     const folder = sessionFolder(slug, account); await fs.mkdir(folder, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(folder); const generation = ++s.generation;
+    s.authKeys = state.keys;
     const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
     s.state = 'connecting'; s.qr = null; s.error = null;
     const sock = makeWASocket({ ...(version ? { version } : {}), auth: state, logger, printQRInTerminal: false, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: false }); s.socket = sock;
@@ -268,6 +335,7 @@ async function disconnectLine(slug, account, reason = null) {
     await s.savingCreds;
     // The slug is validated by authorize and account is one of the two known slots.
     await fs.rm(sessionFolder(slug, account), { recursive:true, force:true });
+    s.authKeys = null;
     s.pausedChats.clear();
     s.automatedMessageIds.clear();
     s.state = reason ? 'error' : 'disconnected';
@@ -282,7 +350,11 @@ async function disconnectLine(slug, account, reason = null) {
 async function send(slug, jid, text, account = 'primary') {
   account = accountOf(account);
   const s = sessionFor(slug, account);
-  if (s.state !== 'connected' || !s.socket) { const e = new Error('WhatsApp da loja não está conectado.'); e.status = 503; throw e; }
+  if (s.state !== 'connected' || !s.socket) {
+    const error = new Error('A Linha ' + (account === 'secondary' ? '2' : '1') + ' do WhatsApp está desconectada. Reconecte essa linha para enviar o aviso.');
+    error.status = 503;
+    throw error;
+  }
   const messageId = generateMessageIDV2(s.socket.user?.id);
   markAutomated(s, messageId);
   const failureWatch = watchSendFailure(s, messageId, slug);
@@ -343,7 +415,11 @@ async function processReviewFollowups() {
       }
       const storeSnap = await storeRef.get();
       const store = storeSnap.data() || {};
-      const account = accountOf(store.whatsapp?.defaultAccount);
+      const account = await customerAccount(slug, phone, store.whatsapp?.defaultAccount).catch(err => {
+        logger.error({ err, slug, orderId:order.id }, 'Falha ao determinar linha da avaliação');
+        return null;
+      });
+      if (!account) continue;
       const session = sessionFor(slug, account);
       if (session.state !== 'connected' || !session.socket) continue;
 
@@ -397,18 +473,22 @@ app.post('/api/stores/:slug/whatsapp/disconnect', authorize, async (req, res) =>
     res.status(500).json(stateOf(req.slug, account));
   }
 });
-app.post('/api/stores/:slug/whatsapp/send', authorize, async (req, res) => {
+async function sendFromPanel(req, res, customerNotice) {
   const phone = phoneDigits(req.body?.phone), text = String(req.body?.text || '').trim();
   if (!phone || !text || text.length > 4000) return res.status(400).json({ error: 'WhatsApp inválido ou mensagem acima de 4.000 caracteres.' });
-  const account = accountOf(req.body?.account);
   try {
+    const account = customerNotice
+      ? await customerAccount(req.slug, phone, req.store.whatsapp?.defaultAccount)
+      : accountOf(req.body?.account);
     const result = await send(req.slug, phone + '@s.whatsapp.net', text, account);
-    res.json({ ok: true, ...result });
+    res.json({ ok: true, account, ...result });
   } catch (e) {
     logger.error({ err: e, slug: req.slug, phone }, 'Falha na rota /whatsapp/send');
     res.status(e.status || 502).json({ error: e.message });
   }
-});
+}
+app.post('/api/stores/:slug/whatsapp/send', authorize, (req, res) => sendFromPanel(req, res, false));
+app.post('/api/stores/:slug/whatsapp/customer-notice', authorize, (req, res) => sendFromPanel(req, res, true));
 app.delete('/api/stores/:slug/orders/:orderId', authorize, async (req, res) => {
   const orderId = String(req.params.orderId || '');
   if (!/^[A-Za-z0-9_-]{1,150}$/.test(orderId)) return res.status(400).json({ error: 'Identificador de pedido inválido.' });
@@ -434,7 +514,8 @@ app.post('/api/stores/:slug/orders/:orderId/confirmation', async (req, res) => {
   if (duplicate) return res.json({ ok: true, duplicate: true });
   try {
     const store = (await db.collection('stores').doc(slug).get()).data(); const phone = phoneDigits(order.customerPhone); if (!phone) throw new Error('Pedido sem WhatsApp válido.');
-    const result = await send(slug, phone + '@s.whatsapp.net', orderText(store.whatsapp?.tplConfirmacao, order, store), accountOf(store.whatsapp?.defaultAccount));
+    const account = await customerAccount(slug, phone, store.whatsapp?.defaultAccount);
+    const result = await send(slug, phone + '@s.whatsapp.net', orderText(store.whatsapp?.tplConfirmacao, order, store), account);
     await ref.update({
       whatsappConfirmationStatus: 'accepted',
       whatsappConfirmationDeliveryConfirmed: result.deliveryConfirmed ?? null,
