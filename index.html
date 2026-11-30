@@ -717,9 +717,9 @@
                 <label class="form-label" for="delivery-pin-coordinates">Coordenadas do imóvel</label>
                 <input id="delivery-pin-coordinates" class="form-input" type="text" maxlength="80" required autocomplete="off" placeholder="Latitude, longitude" aria-describedby="delivery-pin-help" />
               </div>
-              <a id="delivery-pin-address-link" class="btn btn-outline btn-sm" target="_blank" rel="noopener noreferrer">Buscar endereço no Google Maps</a>
+              <button id="delivery-pin-cep-btn" type="button" class="btn btn-outline btn-sm" onclick="centerDeliveryMapOnStoreCep()">Usar CEP cadastrado</button>
               <button id="delivery-pin-save-btn" type="submit" class="btn btn-primary btn-sm">Salvar coordenadas</button>
-              <p id="delivery-pin-help" style="flex-basis:100%;font-size:.8rem;color:var(--text-muted);">No computador, clique com o botão direito no imóvel no Google Maps e clique nos números para copiá-los. Cole os dois números aqui.</p>
+              <p id="delivery-pin-help" style="flex-basis:100%;font-size:.8rem;color:var(--text-muted);">Use o CEP cadastrado para aproximar o mapa e clique no imóvel para confirmar. Se já tiver as coordenadas exatas, cole-as aqui.</p>
             </form>
             <form id="delivery-zone-form" class="delivery-zone-form hidden" onsubmit="saveDeliveryArea(event)">
               <div><label class="form-label" for="delivery-neighborhood-name">Nome da área</label><input id="delivery-neighborhood-name" class="form-input" maxlength="80" required placeholder="Ex.: Carmem" /></div>
@@ -2556,7 +2556,7 @@
       status.textContent = drawing?.mode === "pin" ? "Clique no imóvel no mapa ou cole as coordenadas para salvar o ponto da loja." :
         drawing?.locked ? "Edite o nome ou a taxa. Para alterar a demarcação, clique em Redesenhar contorno." :
         drawing ? "Clique nos cantos da área em sequência. Com três ou mais pontos, informe a taxa e salve." :
-        !point ? "Use Ajustar ponto da loja para buscar o endereço e salvar as coordenadas." :
+        !point ? "Use Ajustar ponto da loja para marcar o imóvel no mapa ou salvar as coordenadas." :
         tileFailure ? "Algumas ruas do mapa não carregaram." :
         "Desenhe o contorno de um bairro para definir onde a taxa vale. Em áreas sobrepostas, vale a menor taxa.";
       if (!drawing && !geographicDeliveryEnabled()) status.textContent += " Ao salvar a primeira área, o checkout passa a usar as demarcações do mapa.";
@@ -2572,6 +2572,7 @@
       document.getElementById("delivery-clear-btn").classList.toggle("hidden", !drawing?.locked);
       document.getElementById("delivery-zone-form").classList.toggle("hidden", drawing?.mode !== "area");
       document.getElementById("delivery-pin-form").classList.toggle("hidden", drawing?.mode !== "pin");
+      document.getElementById("delivery-pin-cep-btn").disabled = !!drawing?.saving || !!drawing?.lookingUpCep;
       document.getElementById("delivery-pin-save-btn").disabled = !!drawing?.saving;
     }
     function beginDeliveryDrawing(index = null) {
@@ -2582,9 +2583,6 @@
       drawing = { mode: index === "pin" ? "pin" : "area", index:zone ? index : null, id:zone?.id, points, locked:points.length >= 3 };
       if (drawing.mode === "pin") {
         document.getElementById("delivery-pin-coordinates").value = "";
-        const cep = normalizeCep(currentStore.storeCep);
-        const query = [String(currentStore.address || "").trim(), cep.length === 8 ? formatCep(cep) : "", "Brasil"].filter(Boolean).join(", ");
-        document.getElementById("delivery-pin-address-link").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
       }
       document.getElementById("delivery-neighborhood-name").value = zone?.name || "";
       document.getElementById("delivery-neighborhood-fee").value = zone?.fee ?? "";
@@ -2618,6 +2616,32 @@
         return;
       }
       await saveDeliveryMapPin(point);
+    }
+    async function centerDeliveryMapOnStoreCep() {
+      const active = drawing;
+      const slug = currentSlug, cep = normalizeCep(currentStore.storeCep);
+      if (active?.mode !== "pin" || active.saving || active.lookingUpCep) return;
+      if (cep.length !== 8) {
+        showToast("Cadastre o CEP em Configurações da Loja.", "warning");
+        return;
+      }
+      active.lookingUpCep = true;
+      updateDeliveryDrawingControls();
+      const result = await locateCep(cep).catch(() => null);
+      active.lookingUpCep = false;
+      if (drawing !== active || currentSlug !== slug || normalizeCep(currentStore.storeCep) !== cep) return;
+      updateDeliveryDrawingControls();
+      if (active.saving || !document.getElementById("delivery-map-status").offsetParent) return;
+      if (!result?.point) {
+        showToast("O serviço não retornou coordenadas para o CEP " + formatCep(cep) + ". Confira o cadastro ou marque o imóvel no mapa.", "warning");
+        return;
+      }
+      logisticsMap.setView(result.point, 16);
+      active.cepMarker?.remove();
+      active.cepMarker = window.L.circleMarker(result.point, {
+        radius:7, color:"#475569", fillOpacity:.55, interactive:false
+      }).addTo(areaLayers).bindTooltip("Referência do CEP " + formatCep(cep)).openTooltip();
+      showToast("Mapa aproximado pelo CEP " + formatCep(cep) + ". Clique no imóvel para salvar o ponto exato.", "info");
     }
     async function saveDeliveryCoordinates(event) {
       event.preventDefault();
@@ -3548,7 +3572,7 @@
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
       switchPdvView, addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
-      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, saveDeliveryCoordinates,
+      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
       startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
