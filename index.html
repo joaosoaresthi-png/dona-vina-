@@ -143,10 +143,8 @@
     .logistics-layout { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(280px,0.8fr); gap: 18px; align-items: start; }
     .logistics-map-frame { position:relative;overflow:hidden;border:1px solid #c9cdce;border-radius:16px;background:#d7dbdc; }
     .logistics-map-frame .delivery-neighborhood-map { border:0;border-radius:0; }
-    .logistics-basemap { background:#d7dbdc; }
-    .logistics-basemap .leaflet-tile-pane { filter:grayscale(1) brightness(.675) contrast(2.68) sepia(.07) hue-rotate(142deg); }
-    .logistics-basemap.is-regional { background:#e9edf2; }
-    .logistics-basemap.is-regional .leaflet-tile-pane { filter:grayscale(.40) sepia(.13) hue-rotate(161deg) saturate(1.15) contrast(.86) brightness(1.12); }
+    .logistics-basemap { background:#e9edf2; }
+    .logistics-basemap .leaflet-tile-pane { filter:grayscale(.40) sepia(.13) hue-rotate(161deg) saturate(1.15) contrast(.86) brightness(1.12); }
     .logistics-basemap .leaflet-bar { overflow:hidden;border:1px solid #c9cdce;border-radius:10px;box-shadow:0 3px 14px #11111118; }
     .logistics-basemap .leaflet-bar a { color:#111;background:#f7f7f7; }
     .logistics-basemap .leaflet-tooltip.map-point-label { border:1px solid #c9cdce;border-radius:8px;background:#f7f7f7;color:#111;font-weight:700;box-shadow:0 3px 12px #11111120; }
@@ -342,7 +340,10 @@
 
     .pdv-layout { display: grid; grid-template-columns: 1.35fr 1.05fr; gap: 20px; align-items: start; }
     .pdv-products-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; max-height: 62vh; overflow-y: auto; }
-    .pdv-item-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: #fff; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; transition: 0.15s; }
+    .pdv-item-card { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: #fff; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; text-align:left; transition: 0.15s; }
+    .order-edit-box { max-width:1140px; }
+    .order-edit-fields { min-width:0;display:grid;gap:10px; }
+    .order-edit-catalog { min-width:0; }
     .pdv-item-card:hover { border-color: var(--primary); background: var(--primary-light); }
     .address-box-grid { background: #F8FAFC; border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
     .wa-hero-banner { background: linear-gradient(135deg, #064E3B 0%, #065F46 100%); color: #fff; border-radius: 18px; padding: 22px 26px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 22px; }
@@ -1221,25 +1222,34 @@
   </div>
 
   <div id="order-edit-modal" class="modal-backdrop hidden">
-    <form class="modal-box" role="dialog" aria-modal="true" aria-labelledby="order-edit-title" onsubmit="saveEditedOrder(event)">
+    <form class="modal-box order-edit-box" role="dialog" aria-modal="true" aria-labelledby="order-edit-title" onsubmit="saveEditedOrder(event)" onkeydown="if(event.key==='Escape') closeOrderEditor()">
       <div class="modal-header"><h3 id="order-edit-title">Editar pedido</h3>
         <button type="button" class="modal-close" aria-label="Fechar editor" onclick="closeOrderEditor()"><i data-lucide="x" style="width:20px;"></i></button>
       </div>
-      <div class="modal-body" style="display:grid;gap:10px;">
-        <label class="form-label">Cliente <input id="order-edit-name" class="form-input" maxlength="100" required></label>
-        <label class="form-label">WhatsApp <input id="order-edit-phone" class="form-input" type="tel" maxlength="25"></label>
-        <label id="order-edit-address-label" class="form-label">Endereço de entrega <textarea id="order-edit-address" class="form-input" maxlength="500" rows="2"></textarea></label>
-        <label class="form-label">Pagamento <input id="order-edit-payment" class="form-input" maxlength="60" required></label>
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;">
-          <label class="form-label">Taxa (R$) <input id="order-edit-fee" class="form-input" type="number" min="0" step=".01" oninput="showEditedOrderTotal()"></label>
-          <label class="form-label">Desconto (R$) <input id="order-edit-discount" class="form-input" type="number" min="0" step=".01" oninput="showEditedOrderTotal()"></label>
-          <label class="form-label">Troco para (R$) <input id="order-edit-change" class="form-input" type="number" min="0" step=".01"></label>
+      <div class="modal-body">
+        <div class="pdv-layout">
+          <section class="panel-card order-edit-catalog" aria-labelledby="order-edit-catalog-title">
+            <h4 id="order-edit-catalog-title" style="margin-bottom:12px;">Catálogo rápido</h4>
+            <div class="search-box" style="margin-bottom:10px;"><i data-lucide="search"></i><input id="order-edit-search" type="search" placeholder="Buscar produto..." aria-label="Buscar produto para a comanda" oninput="renderOrderEditCatalog()" onkeydown="if(event.key==='Enter') event.preventDefault()"></div>
+            <div id="order-edit-categories" class="filter-pills" style="margin-bottom:8px;"></div>
+            <div id="order-edit-products" class="pdv-products-grid"></div>
+          </section>
+          <section class="panel-card order-edit-fields" aria-labelledby="order-edit-fields-title">
+            <h4 id="order-edit-fields-title">Comanda do pedido</h4>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px;">
+              <label class="form-label">WhatsApp <input id="order-edit-phone" class="form-input" type="tel" maxlength="25"></label>
+              <label class="form-label">Cliente <input id="order-edit-name" class="form-input" maxlength="100" required></label>
+            </div>
+            <label id="order-edit-address-label" class="form-label">Endereço de entrega <textarea id="order-edit-address" class="form-input" maxlength="500" rows="2"></textarea></label>
+            <label class="form-label">Pagamento <input id="order-edit-payment" class="form-input" maxlength="60" required></label>
+            <div id="order-edit-items"></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;">
+              <label class="form-label">Taxa (R$) <input id="order-edit-fee" class="form-input" type="number" min="0" step=".01" oninput="showEditedOrderTotal()"></label>
+              <label class="form-label">Desconto (R$) <input id="order-edit-discount" class="form-input" type="number" min="0" step=".01" oninput="showEditedOrderTotal()"></label>
+              <label class="form-label">Troco para (R$) <input id="order-edit-change" class="form-input" type="number" min="0" step=".01"></label>
+            </div>
+          </section>
         </div>
-        <div style="display:flex;gap:8px;align-items:end;">
-          <label class="form-label" style="flex:1;">Adicionar item do cardápio <select id="order-edit-product" class="form-select"></select></label>
-          <button id="order-edit-add" type="button" class="btn btn-outline btn-sm" onclick="addOrderEditorProduct()">Adicionar</button>
-        </div>
-        <div id="order-edit-items"></div>
       </div>
       <div class="modal-footer" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
         <strong id="order-edit-total"></strong><button id="order-edit-save" type="submit" class="btn btn-primary">Salvar pedido</button>
@@ -2134,7 +2144,7 @@
       document.getElementById("product-modal").classList.add("hidden");
       if (modalContext.target === "orderEdit" && orderEditor?.slug === currentSlug) {
         document.getElementById("order-edit-modal").classList.remove("hidden");
-        document.getElementById("order-edit-add").focus();
+        document.getElementById("order-edit-search").focus({ preventScroll:true });
       }
     }
     function changeModalQty(d) { modalContext.qty = Math.max(1, modalContext.qty + d); document.getElementById("pm-qty").textContent = modalContext.qty; recalcModalPrice(); }
@@ -2588,11 +2598,6 @@
       } catch (err) { showToast(err.message, "error"); }
     }
 
-    function useRegionalMapPalette(map) {
-      map.on("load zoomend", () => {
-        map.getContainer().classList.toggle("is-regional", map.getZoom() <= 12);
-      });
-    }
     let fleetMap, fleetLayers, fleetDestinationLayer, fleetTimer, fleetBusy = false, fleetStore = "";
     let selectedFleetRider = null;
     const fleetMarkers = new Map();
@@ -2671,7 +2676,6 @@
         if (!leaflet) throw new Error("O mapa não carregou. Atualize a página.");
         if (!fleetMap) {
           fleetMap = leaflet.map("fleet-map");
-          useRegionalMapPalette(fleetMap);
           leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           }).addTo(fleetMap);
@@ -3140,7 +3144,6 @@
       const centerKey = key + ":" + (savedPoint ? "pin" : "cep") + (point ? ":" + point.lat + ":" + point.lng : "");
       if (!logisticsMap) {
         logisticsMap = leaflet.map(container);
-        useRegionalMapPalette(logisticsMap);
         leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         }).on("tileerror", () => {
@@ -3457,7 +3460,7 @@
         return `
           <div class="order-card">
             <div>
-              <div class="order-card-head"><span class="order-id">${escapeHtml(o.id)}</span><div style="display:flex;gap:6px;align-items:center;"><span class="status-tag status-${o.status}">${labels[o.status] || o.status}</span><button type="button" class="btn btn-outline btn-sm" data-order-edit="${escapeHtml(key)}" title="Editar pedido" aria-label="Editar pedido"><i data-lucide="pencil" style="width:15px;height:15px;"></i></button></div></div>
+              <div class="order-card-head"><span class="order-id">${escapeHtml(o.id)}</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;"><span class="status-tag status-${o.status}">${labels[o.status] || o.status}</span><button type="button" class="btn btn-outline btn-sm" data-order-edit="${escapeHtml(key)}" title="Editar pedido" aria-label="Editar pedido"><i data-lucide="pencil" style="width:15px;height:15px;"></i></button><button type="button" class="btn btn-outline btn-sm" style="color:#B91C1C;border-color:#FECACA;" data-order-delete="${escapeHtml(key)}" title="Apagar pedido" aria-label="Apagar pedido"><i data-lucide="trash-2" style="width:15px;height:15px;"></i></button></div></div>
               <div style="margin-top:8px;"><div style="font-weight:700;font-size:0.92rem;">${escapeHtml(o.customerName)}</div><div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(o.customerPhone)} • ${escapeHtml(o.createdAt || "")}</div></div>
             </div>
             <div class="order-type-strip">${o.type === "delivery" ? "🛵 " + escapeHtml(o.address) : "🛍️ Retirada"}</div>
@@ -3471,13 +3474,13 @@
               </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                 ${btn}
-                <button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;border-color:#FECACA;" onclick="deleteOrder('${key}')">Apagar pedido</button>
                 ${!(o.type === "delivery" && o.whatsappStatusNotification === "pronto") && ["failed", "accepted"].includes(o.whatsappStatusNotificationState) ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendOrderStatusNotification('${key}')">Reenviar aviso WhatsApp</button>` : ""}
               </div>
             </div>
           </div>`;
       }).join("") || '<p style="color:var(--text-muted);font-size:0.9rem;">Nenhum pedido nesta etapa.</p>';
       for (const button of document.querySelectorAll("#admin-orders-grid [data-order-edit]")) button.addEventListener("click", () => openOrderEditor(button.dataset.orderEdit));
+      for (const button of document.querySelectorAll("#admin-orders-grid [data-order-delete]")) button.addEventListener("click", () => void deleteOrder(button.dataset.orderDelete));
       for (const button of document.querySelectorAll("#admin-orders-grid [data-order-dispatch]")) button.addEventListener("click", () => openOrderDispatch(button.dataset.orderDispatch));
       if (window.lucide) lucide.createIcons();
     }
@@ -3628,7 +3631,7 @@
       const order = currentOrders.find(item => (item.firestoreId || item.id) === key);
       if (!order?.firestoreId) { showToast("Não foi possível localizar a comanda salva.", "warning"); return; }
       orderEditor = { slug:currentSlug, id:order.firestoreId, type:order.type, fingerprint:editableOrderFields(order),
-        items:structuredClone(order.items || []).map(item => ({ ...item, qty:Number(item.qty) })) };
+        category:"all", items:structuredClone(order.items || []).map(item => ({ ...item, qty:Number(item.qty) })) };
       document.getElementById("order-edit-title").textContent = "Editar pedido · " + order.id;
       const values = { name:order.customerName, phone:order.customerPhone === "Balcão" ? "" : order.customerPhone, address:order.address,
         payment:order.payment, change:order.changeFor || 0, fee:order.fee || 0, discount:order.discount || 0 };
@@ -3636,22 +3639,35 @@
       const delivery = order.type === "delivery";
       document.getElementById("order-edit-address-label").classList.toggle("hidden", !delivery);
       document.getElementById("order-edit-fee").disabled = !delivery;
-      const catalog = document.getElementById("order-edit-product");
-      catalog.replaceChildren(new Option("Selecione um produto", ""));
-      for (const product of currentStore.products || []) if (product.available !== false) catalog.add(new Option(product.name + " · " + formatBRL(product.price), product.id));
-      document.getElementById("order-edit-add").disabled = catalog.options.length < 2;
+      document.getElementById("order-edit-search").value = "";
+      renderOrderEditCatalog();
       renderOrderEditorItems();
       document.getElementById("order-edit-modal").classList.remove("hidden");
-      document.getElementById("order-edit-name").focus();
+      document.getElementById("order-edit-search").focus();
     }
     function closeOrderEditor() {
       if (orderEditor?.saving) return;
       orderEditor = null;
       document.getElementById("order-edit-modal").classList.add("hidden");
     }
-    function addOrderEditorProduct() {
-      const id = document.getElementById("order-edit-product").value;
-      if (!orderEditor || orderEditor.slug !== currentSlug || orderEditor.saving || !id) return;
+    function renderOrderEditCatalog() {
+      if (!orderEditor || orderEditor.slug !== currentSlug) return;
+      renderOrderCatalog({
+        searchId:"order-edit-search", categoriesId:"order-edit-categories", productsId:"order-edit-products",
+        category:orderEditor.category,
+        selectCategory:category => { orderEditor.category = category; renderOrderEditCatalog(); },
+        addProduct:addOrderEditorProduct
+      });
+    }
+    function addOrderEditorProduct(id) {
+      if (!orderEditor || orderEditor.slug !== currentSlug || orderEditor.saving) return;
+      const product = (currentStore.products || []).find(item => String(item.id) === id && item.available !== false);
+      if (!product) return;
+      if (!normalizeProductOptionGroups(product).length) {
+        orderEditor.items.push({ productId:product.id, name:product.name, qty:1, unitPrice:product.price, optionsText:"", notes:"" });
+        renderOrderEditorItems();
+        return;
+      }
       document.getElementById("order-edit-modal").classList.add("hidden");
       openProductModal(id, "orderEdit");
       if (document.getElementById("product-modal").classList.contains("hidden")) document.getElementById("order-edit-modal").classList.remove("hidden");
@@ -3798,21 +3814,45 @@
     }
 
     function renderPdvCatalog() {
-      const q = (document.getElementById("pdv-search").value || "").toLowerCase().trim();
-      document.getElementById("pdv-cat-pills").innerHTML = `<button type="button" class="filter-pill ${pdvCategoryFilter === "all" ? "active" : ""}" onclick="selectPdvCategory('all')">Todos</button>` +
-        (currentStore.categories || []).map(c => `<button type="button" class="filter-pill ${pdvCategoryFilter === c.id ? "active" : ""}" onclick="selectPdvCategory('${c.id}')">${c.name}</button>`).join("");
-      const items = (currentStore.products || []).filter(p => p.available && (pdvCategoryFilter === "all" || p.categoryId === pdvCategoryFilter) && (!q || p.name.toLowerCase().includes(q)));
-      document.getElementById("pdv-products-grid").innerHTML = items.map(p => {
-        const groups = normalizeProductOptionGroups(p);
-        return `
-          <div class="pdv-item-card" onclick="handlePdvItemClick('${p.id}')">
-            <div>
-              <div style="font-weight:700;font-size:0.86rem;">${p.name}</div>
-              ${groups.length ? `<div style="font-size:0.72rem;color:var(--primary);font-weight:600;margin-top:3px;">Escolher sabores / opções</div>` : ""}
-            </div>
-            <div style="font-weight:800;color:var(--success);margin-top:6px;">${formatBRL(p.price)}</div>
-          </div>`;
+      renderOrderCatalog({
+        searchId:"pdv-search", categoriesId:"pdv-cat-pills", productsId:"pdv-products-grid",
+        category:pdvCategoryFilter, selectCategory:selectPdvCategory, addProduct:handlePdvItemClick
+      });
+    }
+
+    function renderOrderCatalog({ searchId, categoriesId, productsId, category, selectCategory, addProduct }) {
+      const query = normalizeCategoryKey(document.getElementById(searchId).value);
+      const pills = document.getElementById(categoriesId);
+      const categories = [{ id:"all", name:"Todos" }, ...(currentStore.categories || [])];
+      pills.innerHTML = categories.map(({ id, name }) => {
+        const active = String(id) === category;
+        return `<button type="button" class="filter-pill ${active ? "active" : ""}" aria-pressed="${active}" data-category="${escapeHtml(id)}">${escapeHtml(name)}</button>`;
       }).join("");
+      for (const button of pills.children) {
+        button.addEventListener("click", () => {
+          selectCategory(button.dataset.category);
+          pills.querySelector('[aria-pressed="true"]')?.focus();
+        });
+      }
+
+      const items = (currentStore.products || []).filter(item =>
+        item.available && (category === "all" || String(item.categoryId) === category) &&
+        normalizeCategoryKey(item.name).includes(query));
+      const grid = document.getElementById(productsId);
+      grid.innerHTML = items.map(item => {
+        const groups = normalizeProductOptionGroups(item);
+        return `
+          <button type="button" class="pdv-item-card" data-product="${escapeHtml(item.id)}">
+            <span>
+              <span style="display:block;font-weight:700;font-size:0.86rem;">${escapeHtml(item.name)}</span>
+              ${groups.length ? `<span style="display:block;font-size:0.72rem;color:var(--primary);font-weight:600;margin-top:3px;">Escolher sabores / opções</span>` : ""}
+            </span>
+            <span style="display:block;font-weight:800;color:var(--success);margin-top:6px;">${formatBRL(item.price)}</span>
+          </button>`;
+      }).join("") || '<p class="empty-state" style="grid-column:1/-1;">Nenhum produto encontrado.</p>';
+      for (const button of grid.querySelectorAll("[data-product]")) {
+        button.addEventListener("click", () => addProduct(button.dataset.product));
+      }
     }
 
     function handlePdvItemClick(id) {
@@ -4440,7 +4480,7 @@
       openCustomerDeliveryMap, confirmCustomerDeliveryPin,
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
-      closeOrderDispatch, confirmOrderDispatch, closeOrderEditor, addOrderEditorProduct, showEditedOrderTotal, saveEditedOrder,
+      closeOrderDispatch, confirmOrderDispatch, closeOrderEditor, renderOrderEditCatalog, showEditedOrderTotal, saveEditedOrder,
       addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
       createCourierInvite, copyCourierInvite, registerCourier, startCourierTracking, stopCourierTracking,
       beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
