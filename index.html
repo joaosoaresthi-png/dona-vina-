@@ -141,6 +141,7 @@
     .pdv-switcher button { padding: 9px 14px; border-radius: 9px; color: #526176; font-size: 0.84rem; font-weight: 750; }
     .pdv-switcher button.active { background: #fff; color: #0F172A; box-shadow: 0 2px 8px rgba(15,23,42,0.09); }
     .logistics-layout { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(280px,0.8fr); gap: 18px; align-items: start; }
+    .fleet-bike-icon { display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dcfce7;box-shadow:0 2px 8px #0f172a50;font-size:20px; }
     .dispatch-order { border: 1px solid #DCE4EE; border-left: 4px solid #128C7E; border-radius: 14px; padding: 15px; background: #fff; display: grid; gap: 12px; }
     .dispatch-order + .dispatch-order { margin-top: 10px; }
     .dispatch-order-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
@@ -368,6 +369,24 @@
   <div id="toast-container"></div>
   <div id="print-area" class="hidden"></div>
 
+  <section id="view-courier" class="hidden" style="max-width:680px;margin:0 auto;padding:24px 16px;">
+    <div class="panel-card">
+      <h1 style="font-size:1.35rem;">Minhas corridas</h1>
+      <p id="courier-page-status" aria-live="polite" style="color:var(--text-muted);margin:6px 0 14px;"></p>
+      <form id="courier-registration" class="hidden" onsubmit="registerCourier(event)">
+        <div class="form-group"><label class="form-label" for="courier-name">Seu nome</label><input id="courier-name" class="form-input" autocomplete="name" maxlength="80" required></div>
+        <div class="form-group"><label class="form-label" for="courier-phone">WhatsApp com DDD</label><input id="courier-phone" class="form-input" type="tel" autocomplete="tel" maxlength="25" required></div>
+        <button type="submit" class="btn btn-primary">Cadastrar e abrir corridas</button>
+      </form>
+      <div id="courier-tools" class="delivery-map-actions hidden">
+        <button id="courier-share" type="button" class="btn btn-primary btn-sm" onclick="startCourierTracking()">Compartilhar localização</button>
+        <button id="courier-stop" type="button" class="btn btn-outline btn-sm hidden" onclick="stopCourierTracking()">Parar compartilhamento</button>
+      </div>
+      <p id="courier-location-status" style="font-size:.8rem;color:var(--text-muted);" aria-live="polite"></p>
+    </div>
+    <div id="courier-runs" style="display:grid;gap:12px;"></div>
+  </section>
+
   <div id="view-loading" class="full-center-screen">
     <div class="spinner"></div>
     <p style="font-weight:600;font-size:0.95rem;">Conectando ao sistema...</p>
@@ -578,6 +597,10 @@
         <button type="button" class="nav-item" data-tab="pdv" onclick="switchAdminTab('pdv')">
           <span class="nav-item-left"><i data-lucide="calculator" style="width:17px;height:17px;"></i> PDV</span>
         </button>
+        <button type="button" class="nav-item" data-tab="logistics" onclick="switchAdminTab('logistics')">
+          <span class="nav-item-left"><i data-lucide="bike" style="width:17px;height:17px;"></i> Logística</span>
+          <span id="pdv-ready-count" class="nav-badge">0</span>
+        </button>
         <button type="button" class="nav-item" data-tab="products" onclick="switchAdminTab('products')">
           <span class="nav-item-left"><i data-lucide="utensils" style="width:17px;height:17px;"></i> Cardápio & Produtos</span>
         </button>
@@ -645,10 +668,6 @@
       </section>
 
       <section id="tab-pdv" class="hidden">
-        <div class="pdv-switcher" role="tablist" aria-label="Área do PDV">
-          <button type="button" id="pdv-tab-cashier" class="active" role="tab" aria-selected="true" onclick="switchPdvView('cashier')">Caixa</button>
-          <button type="button" id="pdv-tab-logistics" role="tab" aria-selected="false" onclick="switchPdvView('logistics')">Logística <span id="pdv-ready-count" style="display:inline-flex;min-width:21px;height:21px;align-items:center;justify-content:center;margin-left:5px;border-radius:999px;background:#128C7E;color:#fff;font-size:0.72rem;">0</span></button>
-        </div>
         <div id="pdv-view-cashier">
         <div class="pdv-layout">
           <div class="panel-card">
@@ -699,7 +718,15 @@
           </div>
         </div>
         </div>
-        <div id="pdv-view-logistics" class="hidden">
+      </section>
+      <section id="tab-logistics" class="hidden">
+        <div id="pdv-view-logistics">
+          <div class="panel-card" style="margin-bottom:18px;">
+            <h3>Motoboys no mapa</h3>
+            <p id="fleet-map-status" style="font-size:.82rem;color:var(--text-muted);margin:6px 0 12px;"></p>
+            <div id="fleet-map" class="delivery-neighborhood-map" style="height:360px;" aria-label="Localização compartilhada pelos motoboys"></div>
+            <div id="fleet-riders" aria-live="off" style="margin-top:12px;"></div>
+          </div>
           <div class="panel-card" style="margin-bottom:18px;">
             <h3 style="font-size:1.08rem;font-weight:800;">Áreas de entrega</h3>
             <p id="delivery-map-status" aria-live="polite" style="font-size:.82rem;color:var(--text-muted);margin:6px 0;"></p>
@@ -738,6 +765,12 @@
             </div>
             <aside class="panel-card">
               <h3 style="font-size:1.02rem;font-weight:800;">Motoboys</h3>
+              <button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="createCourierInvite(this)">Gerar convite de cadastro</button>
+              <div id="courier-invite-result" class="hidden" style="margin-top:8px;">
+                <label class="form-label" for="courier-invite-link">Link individual para enviar ao motoboy</label>
+                <div style="display:flex;gap:6px;"><input id="courier-invite-link" class="form-input" type="url" readonly onclick="this.select()"><button type="button" class="btn btn-outline btn-sm" onclick="copyCourierInvite()">Copiar</button></div>
+                <small style="color:var(--text-muted);">Válido por 24 horas e para um cadastro.</small>
+              </div>
               <p style="font-size:0.8rem;color:var(--text-muted);margin:4px 0 14px;">Cadastre o nome e WhatsApp para despachar pedidos.</p>
               <form onsubmit="addMotoboy(event)" style="display:grid;gap:9px;padding-bottom:14px;border-bottom:1px solid var(--border);">
                 <div><label class="form-label" for="motoboy-name">Nome</label><input id="motoboy-name" class="form-input" required placeholder="Ex.: Rafael" /></div>
@@ -824,7 +857,7 @@
                 <button type="button" class="btn btn-outline btn-sm" onclick="connectRailwayWhatsApp()">Exibir QR Code</button>
                 <button type="button" class="btn btn-outline btn-sm" style="color:#B91C1C;" onclick="disconnectRailwayWhatsApp()">Desconectar linha selecionada</button>
               </div>
-              <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label class="form-label" for="wa-default-account">Linha padrão para avisos, status e rotas</label><select id="wa-default-account" class="form-select" onchange="saveWaSettings()"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select><small style="color:var(--text-muted);">As duas linhas podem receber mensagens para o robô. Esta escolha define qual delas dispara os avisos.</small></div>
+              <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label class="form-label" for="wa-default-account">Linha padrão para novos contatos e rotas</label><select id="wa-default-account" class="form-select" onchange="saveWaSettings()"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select><small style="color:var(--text-muted);">Os avisos do pedido usam a linha que recebeu a primeira mensagem do cliente. A linha padrão vale quando ainda não há uma primeira conversa registrada e para as rotas dos motoboys.</small></div>
             </div>
             <div class="panel-card">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -845,7 +878,7 @@
               </div>
               <div class="form-group"><label class="form-label">1. Confirmação ao Receber Pedido</label><textarea id="tpl-confirmacao" class="form-textarea" rows="2"></textarea></div>
               <div class="form-group"><label class="form-label">2. Pedido Aceito / Em Preparo</label><textarea id="tpl-preparo" class="form-textarea" rows="2"></textarea></div>
-              <div class="form-group"><label class="form-label">3. Pedido Pronto</label><textarea id="tpl-pronto" class="form-textarea" rows="2"></textarea></div>
+              <div class="form-group"><label class="form-label">3. Pedido pronto para retirada</label><textarea id="tpl-pronto" class="form-textarea" rows="2"></textarea></div>
               <div class="form-group"><label class="form-label">4. Saiu para Entrega</label><textarea id="tpl-entrega" class="form-textarea" rows="2"></textarea></div>
               <div class="form-group" style="margin-bottom:0;"><label class="form-label">5. Pedido Concluído</label><textarea id="tpl-concluido" class="form-textarea" rows="2"></textarea></div>
               <div class="form-group" style="margin-top:14px;margin-bottom:0;padding-top:14px;border-top:1px solid var(--border);"><label class="form-label">Avaliação após 1 hora da saída para entrega</label><textarea id="tpl-review" class="form-textarea" rows="3" maxlength="1000" placeholder="Olá {cliente}! Como foi sua experiência com {loja}?"></textarea><small style="color:var(--text-muted);">O Railway envia esta mensagem uma hora depois que o pedido muda para “Em Entrega”. Use {cliente}, {pedido}, {loja}, {itens} e {total}.</small></div>
@@ -1216,7 +1249,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, getDocs, query, where, orderBy, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, getDocs, query, where, orderBy, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAsW-nxExFbZNml6StIAScnXbA8vhjQv0g",
@@ -1763,6 +1796,7 @@
       const isPainel = params.has("painel");
       const isVitrine = params.has("vitrine");
       if (lojaParam) currentSlug = lojaParam;
+      if (params.has("motoboy")) { void bootCourierPage(); return; }
 
       onAuthStateChanged(auth, async (user) => {
         currentUser = user;
@@ -2372,7 +2406,7 @@
             })
             .catch(e => showToast(`Pedido registrado, mas a confirmação por WhatsApp falhou: ${e.message}`, "warning"));
         } else {
-          await dispatchWhatsAppMessage(newOrder.customerPhone, formatTemplateMessage(currentStore.whatsapp?.tplConfirmacao, newOrder), true);
+          await dispatchWhatsAppMessage(newOrder.customerPhone, formatTemplateMessage(currentStore.whatsapp?.tplConfirmacao, newOrder), true, true);
         }
         customerCart = []; appliedCoupon = null; customerDeliveryDraft = null; customerDeliveryPin = null;
         document.getElementById("cust-delivery-map-panel").classList.add("hidden");
@@ -2404,6 +2438,7 @@
       finally { btn.disabled = false; btn.textContent = "Entrar no Painel"; }
     }
     async function handleAdminLogout() {
+      setFleetTracking(false);
       await signOut(auth); currentUser = null;
       syncMasterMenuVisibility();
       switchView("welcome");
@@ -2420,30 +2455,338 @@
       renderAdminProducts(); renderAdminCategories(); renderAdminCoupons();
     }
 
+    const defaultCourierBridge = "https://dona-vina-production.up.railway.app";
+    function courierBridge(store) {
+      const url = new URL(String(store?.whatsapp?.apiUrl || defaultCourierBridge));
+      if (url.protocol !== "https:") throw new Error("Configure a URL HTTPS do Railway no painel da loja.");
+      return url.origin;
+    }
+    async function courierRequest(base, slug, route, { token, body, keepalive = false } = {}) {
+      const response = await fetch(base + "/api/stores/" + encodeURIComponent(slug) + "/couriers/" + route, {
+        method:body === undefined ? "GET" : "POST",
+        headers:{ ...(token ? { Authorization:"Bearer " + token } : {}),
+          ...(body === undefined ? {} : { "Content-Type":"application/json" }) },
+        body:body === undefined ? undefined : JSON.stringify(body),
+        cache:"no-store", signal:AbortSignal.timeout(15000), keepalive
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data) {
+        const error = new Error(data?.error || "Não foi possível acessar o serviço de corridas no Railway.");
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    }
+    async function createCourierInvite(button) {
+      const user = currentUser, slug = currentSlug;
+      if (!user) return;
+      button.disabled = true;
+      try {
+        const data = await courierRequest(courierBridge(currentStore), slug, "invite", { token:await user.getIdToken(), body:{} });
+        if (currentUser !== user || currentSlug !== slug) return;
+        const link = new URL(location.pathname, location.origin);
+        link.searchParams.set("loja", slug);
+        link.searchParams.set("motoboy", "1");
+        link.hash = "convite=" + encodeURIComponent(data.token);
+        document.getElementById("courier-invite-link").value = link.href;
+        document.getElementById("courier-invite-result").classList.remove("hidden");
+      } catch (err) { showToast(err.message, "error"); }
+      finally { button.disabled = false; }
+    }
+    async function copyCourierInvite() {
+      const field = document.getElementById("courier-invite-link");
+      if (!field.value) return;
+      try {
+        await navigator.clipboard.writeText(field.value);
+        showToast("Convite copiado.", "success");
+      } catch {
+        field.select();
+        showToast("Copie o link selecionado.", "info");
+      }
+    }
+    async function revokeCourierAccess(id) {
+      const rider = (currentStore.motoboys || []).find(item => item.id === id);
+      if (!rider || !currentUser || !confirm("Revogar o acesso de " + rider.name + " à página de corridas?")) return;
+      try {
+        await courierRequest(courierBridge(currentStore), currentSlug, encodeURIComponent(id) + "/revoke", { token:await currentUser.getIdToken(), body:{} });
+        showToast("Acesso revogado. Gere outro convite para um novo cadastro.", "success");
+        void refreshFleetPositions();
+      } catch (err) { showToast(err.message, "error"); }
+    }
+
+    let fleetMap, fleetLayers, fleetTimer, fleetBusy = false, fleetStore = "";
+    function setFleetTracking(active) {
+      clearInterval(fleetTimer);
+      document.getElementById("courier-invite-result").classList.add("hidden");
+      document.getElementById("courier-invite-link").value = "";
+      if (!active) {
+        fleetLayers?.clearLayers();
+        document.getElementById("fleet-riders").replaceChildren();
+        fleetStore = "";
+        fleetMapHasLivePins = false;
+        return;
+      }
+      void refreshFleetPositions();
+      fleetTimer = setInterval(() => void refreshFleetPositions(), 8000);
+    }
+    async function refreshFleetPositions() {
+      if (fleetBusy || !currentUser || !document.getElementById("tab-logistics").offsetParent || document.hidden) return;
+      const user = currentUser, slug = currentSlug;
+      const status = document.getElementById("fleet-map-status");
+      fleetBusy = true;
+      try {
+        const { positions } = await courierRequest(courierBridge(currentStore), slug, "positions", { token:await user.getIdToken() });
+        if (currentUser !== user || currentSlug !== slug || !document.getElementById("tab-logistics").offsetParent) return;
+        const leaflet = window.L;
+        if (!leaflet) throw new Error("O mapa não carregou. Atualize a página.");
+        if (!fleetMap) {
+          fleetMap = leaflet.map("fleet-map");
+          leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          }).addTo(fleetMap);
+          fleetLayers = leaflet.layerGroup().addTo(fleetMap);
+        }
+        const points = [];
+        const storePoint = storeDeliveryPoint();
+        if (storePoint) points.push(storePoint);
+        fleetLayers.clearLayers();
+        if (storePoint) leaflet.circleMarker(storePoint, { radius:7 }).bindTooltip("Loja").addTo(fleetLayers);
+        const icon = leaflet.divIcon({ html:"🛵", className:"fleet-bike-icon", iconSize:[34,34], iconAnchor:[17,17] });
+        const list = document.getElementById("fleet-riders");
+        list.replaceChildren();
+        let sharing = 0;
+        for (const rider of positions) {
+          const row = document.createElement("div");
+          const point = geographicPoint(rider.point?.lat, rider.point?.lng);
+          row.className = "rider-row";
+          row.textContent = rider.name + (point ? " · atualização há " + Math.max(0, Math.round((Date.now() - rider.point.updatedAt) / 1000)) + " s" : " · localização indisponível");
+          row.style.padding = "6px 0";
+          if (point) {
+            sharing++;
+            points.push(point);
+            const label = document.createElement("span");
+            label.textContent = rider.name;
+            leaflet.marker(point, { icon }).bindTooltip(label, { permanent:true, direction:"top" }).addTo(fleetLayers);
+          }
+          list.append(row);
+        }
+        if (fleetStore !== slug || (!fleetMapHasLivePins && sharing)) {
+          if (points.length > 1) fleetMap.fitBounds(points, { padding:[32,32], maxZoom:16 });
+          else if (points.length === 1) fleetMap.setView(points[0], 15);
+          else fleetMap.setView([-14.24, -51.93], 4);
+          fleetStore = slug;
+        }
+        fleetMapHasLivePins = sharing > 0;
+        fleetMap.invalidateSize({ pan:false });
+        status.textContent = sharing ? sharing + " motoboy(s) compartilhando · mapa atualizado a cada 8 s" : "Nenhum motoboy está compartilhando a localização.";
+      } catch (err) {
+        if (currentUser === user && currentSlug === slug) {
+          fleetLayers?.clearLayers();
+          document.getElementById("fleet-riders").replaceChildren();
+          fleetMapHasLivePins = false;
+          status.textContent = err.message;
+        }
+      } finally { fleetBusy = false; }
+    }
+    let fleetMapHasLivePins = false;
+
+    let courierPage, courierRunsTimer, courierRunsBusy = false, courierActionBusy = false;
+    let courierLocationTimer = null, courierFixPending = false, courierTrackingGeneration = 0, courierLocationWrite;
+    const courierStatus = () => document.getElementById("courier-page-status");
+    const courierGpsStatus = () => document.getElementById("courier-location-status");
+    async function bootCourierPage() {
+      document.getElementById("view-loading").classList.add("hidden");
+      document.getElementById("view-courier").classList.remove("hidden");
+      document.title = "Minhas corridas";
+      const slug = currentSlug;
+      courierStatus().textContent = "Carregando cadastro…";
+      try {
+        const store = (await getDoc(doc(db, "stores", slug))).data();
+        if (!store) throw new Error("Loja não encontrada. Confira o link do convite.");
+        const storageKey = "courier-session:" + slug;
+        const invite = new URLSearchParams(location.hash.slice(1)).get("convite");
+        courierPage = { slug, base:courierBridge(store), storageKey, invite, token:localStorage.getItem(storageKey) };
+        if (invite) {
+          document.getElementById("courier-registration").classList.remove("hidden");
+          courierStatus().textContent = "Cadastro para " + (store.name || slug);
+        } else if (courierPage.token) startCourierPage();
+        else courierStatus().textContent = "Peça um convite de cadastro à loja.";
+      } catch (err) { courierStatus().textContent = err.message; }
+    }
+    async function registerCourier(event) {
+      event.preventDefault();
+      if (!courierPage?.invite) return;
+      const button = event.currentTarget.querySelector('button[type="submit"]');
+      button.disabled = true;
+      try {
+        const data = await courierRequest(courierPage.base, courierPage.slug, "register", { body:{
+          invite:courierPage.invite, name:document.getElementById("courier-name").value,
+          phone:document.getElementById("courier-phone").value
+        } });
+        courierPage.token = data.token;
+        courierPage.invite = null;
+        localStorage.setItem(courierPage.storageKey, data.token);
+        history.replaceState(null, "", location.pathname + location.search);
+        startCourierPage();
+      } catch (err) { courierStatus().textContent = err.message; }
+      finally { button.disabled = false; }
+    }
+    function startCourierPage() {
+      document.getElementById("courier-registration").classList.add("hidden");
+      document.getElementById("courier-tools").classList.remove("hidden");
+      clearInterval(courierRunsTimer);
+      void refreshCourierRuns();
+      courierRunsTimer = setInterval(() => void refreshCourierRuns(), 10000);
+    }
+    async function refreshCourierRuns() {
+      if (!courierPage?.token || courierRunsBusy || courierActionBusy || document.hidden) return;
+      courierRunsBusy = true;
+      try {
+        const data = await courierRequest(courierPage.base, courierPage.slug, "runs", { token:courierPage.token });
+        if (courierActionBusy) return;
+        courierStatus().textContent = data.name + " · " + data.storeName;
+        const list = document.getElementById("courier-runs");
+        list.replaceChildren();
+        if (!data.runs.length) list.innerHTML = '<div class="panel-card">Nenhuma corrida atribuída no momento.</div>';
+        const from = geographicPoint(data.storePoint?.lat, data.storePoint?.lng);
+        for (const run of data.runs) {
+          const card = document.createElement("article");
+          card.className = "panel-card";
+          const details = document.createElement("div");
+          const label = { pronto:"Pronto para sair", entrega:"Em entrega", concluido:"Concluído" }[run.status];
+          details.innerHTML = '<h2 style="font-size:1.05rem;">' + escapeHtml(run.id) + ' · ' + escapeHtml(run.customerName || "Cliente") +
+            '</h2><p><strong>' + label + '</strong></p><p>' + escapeHtml(run.address) + '</p><p>' +
+            escapeHtml(run.payment || "Pagamento não informado") + ' · ' + formatBRL(run.total) +
+            (run.changeFor ? ' · Troco para ' + formatBRL(run.changeFor) : '') + '</p><p>' +
+            run.items.map(item => escapeHtml(item.qty + "× " + item.name + (item.optionsText ? " (" + item.optionsText + ")" : "") + (item.notes ? " · " + item.notes : ""))).join(", ") + '</p>';
+          card.append(details);
+          if (run.status !== "concluido") {
+            const actions = document.createElement("div");
+            actions.className = "delivery-map-actions";
+            const to = geographicPoint(run.deliveryPoint?.lat, run.deliveryPoint?.lng);
+            const origin = from ? from.lat + "," + from.lng : data.storeAddress;
+            const destination = to ? to.lat + "," + to.lng : run.address;
+            const route = document.createElement("a");
+            route.className = "btn btn-outline btn-sm";
+            route.textContent = "Abrir rota";
+            route.href = "https://www.google.com/maps/dir/?" + new URLSearchParams({ api:"1", destination:destination || "", travelmode:"driving", ...(origin ? { origin } : {}) });
+            route.target = "_blank"; route.rel = "noopener noreferrer";
+            actions.append(route);
+            const phone = normalizeWhatsAppPhone(run.customerPhone);
+            if (/^55\d{10,11}$/.test(phone)) {
+              const contact = document.createElement("a");
+              contact.className = "btn btn-outline btn-sm";
+              contact.textContent = "WhatsApp do cliente";
+              contact.href = "https://wa.me/" + phone;
+              contact.target = "_blank"; contact.rel = "noopener noreferrer";
+              actions.append(contact);
+            }
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "btn btn-primary btn-sm";
+            button.textContent = run.status === "pronto" ? "Saiu para entrega" : "Concluir entrega";
+            button.addEventListener("click", () => void changeCourierRun(run, button));
+            actions.append(button);
+            card.append(actions);
+          }
+          list.append(card);
+        }
+      } catch (err) {
+        courierStatus().textContent = err.message;
+        if (err.status === 401) {
+          localStorage.removeItem(courierPage.storageKey);
+          courierPage.token = null;
+          clearInterval(courierRunsTimer);
+          document.getElementById("courier-runs").replaceChildren();
+          document.getElementById("courier-tools").classList.add("hidden");
+          void stopCourierTracking();
+        }
+      } finally { courierRunsBusy = false; }
+    }
+    async function changeCourierRun(run, button) {
+      if (!courierPage?.token || courierActionBusy) return;
+      courierActionBusy = true;
+      button.disabled = true;
+      const action = run.status === "pronto" ? "depart" : "complete";
+      try {
+        const data = await courierRequest(courierPage.base, courierPage.slug, "runs/" + encodeURIComponent(run.key) + "/" + action,
+          { token:courierPage.token, body:{} });
+        showToast(data.notification === "failed" ? "Status atualizado. O gestor pode reenviar o aviso ao cliente." :
+          data.status === "entrega" ? "Saída registrada." : "Entrega concluída.", data.notification === "failed" ? "warning" : "success");
+      } catch (err) { showToast(err.message, "error"); }
+      finally {
+        courierActionBusy = false;
+        button.disabled = false;
+        void refreshCourierRuns();
+      }
+    }
+    function startCourierTracking() {
+      if (!courierPage?.token || courierLocationTimer !== null) return;
+      if (!navigator.geolocation) { courierGpsStatus().textContent = "A localização está indisponível neste navegador."; return; }
+      ++courierTrackingGeneration;
+      courierGpsStatus().textContent = "Aguardando autorização e sinal de localização.";
+      document.getElementById("courier-share").classList.add("hidden");
+      document.getElementById("courier-stop").classList.remove("hidden");
+      courierLocationTimer = setInterval(publishCourierPosition, 12000);
+      publishCourierPosition();
+    }
+    function publishCourierPosition() {
+      if (courierFixPending || courierLocationWrite || !courierPage?.token || courierLocationTimer === null) return;
+      const generation = courierTrackingGeneration;
+      courierFixPending = true;
+      navigator.geolocation.getCurrentPosition(({ coords }) => {
+        courierFixPending = false;
+        if (generation !== courierTrackingGeneration) return;
+        if (!Number.isFinite(coords.accuracy) || coords.accuracy > 1000) {
+          courierGpsStatus().textContent = "Sinal impreciso. Aguardando uma nova posição.";
+          return;
+        }
+        courierLocationWrite = courierRequest(courierPage.base, courierPage.slug, "location", { token:courierPage.token,
+          body:{ lat:coords.latitude, lng:coords.longitude, accuracy:coords.accuracy } })
+          .then(() => {
+            if (generation === courierTrackingGeneration) courierGpsStatus().textContent = "Localização compartilhada com a loja. Mantenha esta página aberta durante a corrida.";
+          }).catch(err => {
+            if (generation === courierTrackingGeneration) courierGpsStatus().textContent = err.message;
+          }).finally(() => { courierLocationWrite = null; });
+      }, error => {
+        courierFixPending = false;
+        if (generation !== courierTrackingGeneration) return;
+        if (error.code === 1) {
+          void stopCourierTracking();
+          courierGpsStatus().textContent = "Permita o acesso à localização no navegador para compartilhar.";
+        } else courierGpsStatus().textContent = "Aguardando sinal de localização.";
+      }, { enableHighAccuracy:true, maximumAge:8000, timeout:9000 });
+    }
+    async function stopCourierTracking() {
+      if (courierLocationTimer === null) return;
+      ++courierTrackingGeneration;
+      const generation = courierTrackingGeneration;
+      clearInterval(courierLocationTimer);
+      courierLocationTimer = null;
+      document.getElementById("courier-share").classList.remove("hidden");
+      document.getElementById("courier-stop").classList.add("hidden");
+      courierGpsStatus().textContent = "Compartilhamento encerrado neste aparelho.";
+      await courierLocationWrite;
+      if (generation !== courierTrackingGeneration || !courierPage?.token) return;
+      await courierRequest(courierPage.base, courierPage.slug, "location", { token:courierPage.token, body:{ stop:true }, keepalive:true }).catch(() => {});
+    }
+    window.addEventListener("pagehide", () => { void stopCourierTracking(); });
+
     function switchAdminTab(tabName) {
       if (tabName === "saas" && !isMasterUser()) {
         showToast("Acesso restrito ao administrador Master.", "error");
         tabName = "orders";
       }
-      const titles = { orders: "Pedidos & Vendas", pdv: "PDV", products: "Cardápio & Produtos", categories: "Categorias", coupons: "Cupons", whatsapp: "WhatsApp & Robô", settings: "Configurações da Loja", saas: "Clientes SaaS (Master)" };
+      const titles = { orders: "Pedidos & Vendas", pdv: "PDV", logistics:"Logística", products: "Cardápio & Produtos", categories: "Categorias", coupons: "Cupons", whatsapp: "WhatsApp & Robô", settings: "Configurações da Loja", saas: "Clientes SaaS (Master)" };
       document.getElementById("admin-page-title").textContent = titles[tabName] || "Gestor";
       document.querySelectorAll(".nav-item").forEach(btn => btn.classList.toggle("active", btn.dataset.tab === tabName));
-      ["orders", "pdv", "products", "categories", "coupons", "whatsapp", "settings", "saas"].forEach(t => document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tabName));
+      ["orders", "pdv", "logistics", "products", "categories", "coupons", "whatsapp", "settings", "saas"].forEach(t => document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tabName));
       if (tabName === "saas" && isMasterUser()) loadSaasTenantsList();
-      if (tabName === "pdv") renderPdvLogistics();
+      setFleetTracking(tabName === "logistics");
+      if (tabName === "logistics") renderPdvLogistics();
       if (window.lucide) lucide.createIcons();
     }
 
-    function switchPdvView(view) {
-      const logistics = view === "logistics";
-      document.getElementById("pdv-view-cashier").classList.toggle("hidden", logistics);
-      document.getElementById("pdv-view-logistics").classList.toggle("hidden", !logistics);
-      document.getElementById("pdv-tab-cashier").classList.toggle("active", !logistics);
-      document.getElementById("pdv-tab-logistics").classList.toggle("active", logistics);
-      document.getElementById("pdv-tab-cashier").setAttribute("aria-selected", String(!logistics));
-      document.getElementById("pdv-tab-logistics").setAttribute("aria-selected", String(logistics));
-      renderPdvLogistics();
-    }
 
     function normalizeWhatsAppPhone(value) {
       let digits = String(value || "").replace(/\D/g, "");
@@ -2466,10 +2809,18 @@
     }
 
     async function removeMotoboy(id) {
-      currentStore.motoboys = (currentStore.motoboys || []).filter(r => r.id !== id);
-      await persistStoreData();
-      renderPdvLogistics();
-      showToast("Motoboy removido.", "success");
+      if (!confirm("Remover o motoboy da equipe e encerrar o acesso à página de corridas?")) return;
+      const ref = doc(db, "stores", currentSlug);
+      try {
+        await runTransaction(db, async transaction => {
+          const snap = await transaction.get(ref);
+          if (!snap.exists()) throw new Error("Loja não encontrada.");
+          const riders = snap.get("motoboys") || [];
+          transaction.update(ref, { motoboys:riders.filter(rider => rider.id !== id) });
+        });
+        showToast("Motoboy removido.", "success");
+        void refreshFleetPositions();
+      } catch (err) { showToast(err.message, "error"); }
     }
 
     function renderPdvLogistics() {
@@ -2507,11 +2858,13 @@
               <option value="">Escolha um motoboy…</option>${riders.map(r => `<option value="${r.id}" ${o.motoboyId === r.id ? "selected" : ""}>${r.name}</option>`).join("")}
             </select>
             <button type="button" class="btn btn-whatsapp btn-sm" onclick="sendRiderRoute('${key}')" ${o.motoboyId ? "" : "disabled"}><i data-lucide="send" style="width:14px;height:14px;"></i> Enviar rota</button>
-            ${o.motoboyId ? `<button type="button" class="btn btn-outline btn-sm" onclick="advanceOrderStatus('${key}','entrega')">Marcar em entrega</button>` : ""}
+            ${o.motoboyId ? '<small>Aguardando saída no painel do motoboy.</small>' : ""}
           </div>
         </article>`;
       }).join("") : `<div class="logistics-empty"><div style="font-size:1.5rem;margin-bottom:8px;">🛵</div><strong>Nenhum pedido aguardando saída</strong><p style="margin-top:4px;">Quando um pedido de entrega estiver pronto, ele aparecerá nesta fila.</p></div>`;
-      riderList.innerHTML = riders.length ? riders.map(r => `<div class="rider-row"><div><strong>${r.name}</strong><div style="font-size:.78rem;color:var(--text-muted);">+${r.phone}</div></div><div style="display:flex;gap:6px;"><a class="btn btn-outline btn-sm" href="https://wa.me/${normalizeWhatsAppPhone(r.phone)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp de ${r.name}">WhatsApp</a><button type="button" class="btn btn-outline btn-sm" onclick="removeMotoboy('${r.id}')" aria-label="Remover ${r.name}">×</button></div></div>`).join("") : `<p style="padding:18px 0;text-align:center;font-size:.82rem;color:var(--text-muted);">Cadastre o primeiro motoboy para começar.</p>`;
+      riderList.innerHTML = riders.length ? riders.map(r => `<div class="rider-row" style="flex-wrap:wrap;"><div><strong>${escapeHtml(r.name)}</strong><div style="font-size:.78rem;color:var(--text-muted);">+${escapeHtml(r.phone)}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;"><a class="btn btn-outline btn-sm" href="https://wa.me/${normalizeWhatsAppPhone(r.phone)}" target="_blank" rel="noopener noreferrer">WhatsApp</a><button type="button" class="btn btn-outline btn-sm" data-rider-revoke="${escapeHtml(r.id)}">Revogar acesso</button><button type="button" class="btn btn-outline btn-sm" data-rider-remove="${escapeHtml(r.id)}">Remover</button></div></div>`).join("") : `<p style="padding:18px 0;text-align:center;font-size:.82rem;color:var(--text-muted);">Gere um convite para o primeiro motoboy.</p>`;
+      for (const button of riderList.querySelectorAll("[data-rider-revoke]")) button.addEventListener("click", () => void revokeCourierAccess(button.dataset.riderRevoke));
+      for (const button of riderList.querySelectorAll("[data-rider-remove]")) button.addEventListener("click", () => void removeMotoboy(button.dataset.riderRemove));
       if (window.lucide) lucide.createIcons();
     }
 
@@ -2833,22 +3186,30 @@
       if (!order) return;
       const rider = (currentStore.motoboys || []).find(r => r.id === riderId);
       const fields = rider ? { motoboyId: rider.id, motoboyName: rider.name, motoboyPhone: rider.phone } : { motoboyId: "", motoboyName: "", motoboyPhone: "" };
-      Object.assign(order, fields);
-      if (order.firestoreId) await updateDoc(doc(db, "stores", currentSlug, "orders", order.firestoreId), fields);
-      renderPdvLogistics();
-      showToast(rider ? `${rider.name} atribuído ao pedido ${order.id}.` : "Motoboy removido do pedido.", "success");
+      const select = document.getElementById("courier-" + key);
+      if (select) select.disabled = true;
+      try {
+        if (order.firestoreId) {
+          const ref = doc(db, "stores", currentSlug, "orders", order.firestoreId);
+          await runTransaction(db, async transaction => {
+            const fresh = await transaction.get(ref);
+            if (fresh.data()?.status !== "pronto") throw new Error("Só é possível atribuir um pedido pronto para sair.");
+            transaction.update(ref, fields);
+          });
+        }
+        Object.assign(order, fields);
+        showToast(rider ? `${rider.name} atribuído ao pedido ${order.id}.` : "Motoboy removido do pedido.", "success");
+      } catch (err) { showToast(err.message, "warning"); }
+      finally { renderPdvLogistics(); }
     }
 
     async function sendRiderRoute(key) {
       const order = currentOrders.find(o => (o.firestoreId || o.id) === key);
       if (!order) return;
-      const selectedRiderId = document.getElementById(`courier-${key}`)?.value || order.motoboyId;
-      const rider = (currentStore.motoboys || []).find(r => r.id === selectedRiderId) || (order.motoboyPhone ? { name: order.motoboyName, phone: order.motoboyPhone } : null);
+      if (document.getElementById("courier-" + key)?.disabled) return;
+      const rider = (currentStore.motoboys || []).find(r => r.id === order.motoboyId);
       if (!rider) { showToast("Escolha um motoboy antes de enviar a rota.", "warning"); return; }
       if (!order.address || order.address === "Retirada no Balcão") { showToast("Este pedido não tem endereço de entrega.", "warning"); return; }
-      const riderFields = { motoboyId: rider.id, motoboyName: rider.name, motoboyPhone: rider.phone };
-      Object.assign(order, riderFields);
-      if (order.firestoreId) await updateDoc(doc(db, "stores", currentSlug, "orders", order.firestoreId), riderFields);
       const from = storeDeliveryPoint();
       const to = geographicPoint(order.deliveryPoint?.lat, order.deliveryPoint?.lng);
       const origin = from ? from.lat + "," + from.lng : [currentStore.address, formatCep(currentStore.storeCep)].filter(Boolean).join(", ");
@@ -2903,7 +3264,7 @@
         let btn = "";
         if (o.status === "novo") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'preparo')">Aceitar & Avisar</button>`;
         else if (o.status === "preparo") btn = `<button type="button" class="btn btn-primary btn-sm" style="background:#128C7E;" onclick="advanceOrderStatus('${key}', 'pronto')">Marcar pronto</button>`;
-        else if (o.status === "pronto" && o.type === "delivery") btn = `<button type="button" class="btn btn-outline btn-sm" onclick="switchAdminTab('pdv'); switchPdvView('logistics')">Designar motoboy</button>`;
+        else if (o.status === "pronto" && o.type === "delivery") btn = `<button type="button" class="btn btn-outline btn-sm" onclick="switchAdminTab('logistics')">Designar motoboy</button>`;
         else if (o.status === "pronto") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'concluido')">Concluir retirada</button>`;
         else if (o.status === "entrega") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'concluido')">Concluir</button>`;
 
@@ -2924,7 +3285,7 @@
               <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                 ${btn}
                 <button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;border-color:#FECACA;" onclick="deleteOrder('${key}')">Apagar pedido</button>
-                ${["failed", "accepted"].includes(o.whatsappStatusNotificationState) ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendOrderStatusNotification('${key}')">Reenviar aviso WhatsApp</button>` : ""}
+                ${!(o.type === "delivery" && o.whatsappStatusNotification === "pronto") && ["failed", "accepted"].includes(o.whatsappStatusNotificationState) ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendOrderStatusNotification('${key}')">Reenviar aviso WhatsApp</button>` : ""}
               </div>
             </div>
           </div>`;
@@ -2978,7 +3339,7 @@
           whatsappStatusNotificationState: "sending",
           whatsappStatusNotificationError: ""
         });
-        const result = await dispatchWhatsAppMessage(order.customerPhone, formatTemplateMessage(tpl, order), true);
+        const result = await dispatchWhatsAppMessage(order.customerPhone, formatTemplateMessage(tpl, order), true, true);
         Object.assign(order, result.ok && result.deliveryConfirmed === true
           ? { whatsappStatusNotificationState: "sent", whatsappStatusNotificationError: "", whatsappStatusNotificationSentAt: Date.now() }
           : result.ok
@@ -3000,6 +3361,7 @@
     async function resendOrderStatusNotification(key) {
       const order = currentOrders.find(x => (x.firestoreId || x.id) === key);
       if (!order) return;
+      if (order.type === "delivery" && order.whatsappStatusNotification === "pronto") return;
       if (order.whatsappStatusNotificationState === "accepted" && !confirm("O WhatsApp aceitou o envio, mas não confirmou a entrega. Se a mensagem chegou, reenviar pode duplicá-la. Confira a conversa no aparelho conectado. Deseja reenviar mesmo assim?")) return;
       await sendOrderStatusNotification(order);
     }
@@ -3007,7 +3369,8 @@
     async function advanceOrderStatus(key, newStatus) {
       const o = currentOrders.find(x => (x.firestoreId || x.id) === key);
       if (!o) return;
-      const tpl = orderStatusTemplate(newStatus);
+      if (o.type === "delivery" && newStatus === "entrega") return;
+      const tpl = newStatus === "pronto" && o.type === "delivery" ? null : orderStatusTemplate(newStatus);
       const reviewSchedule = newStatus === "entrega" && !o.reviewFollowupState
         ? { reviewFollowupState: "pending", reviewFollowupDueAt: Date.now() + 60 * 60 * 1000, reviewFollowupRetryAt: 0, reviewFollowupError: "" }
         : {};
@@ -3187,7 +3550,7 @@
       const order = { id: "PDV-" + Math.floor(1000 + Math.random() * 9000), customerName: name, customerPhone: phone || "Balcão", type, address, payment, items: structuredClone(pdvCart), subtotal: sub, fee, discount, total, status: "preparo", createdAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), createdTimestamp: Date.now() };
       const docRef = await addDoc(collection(db, "stores", currentSlug, "orders"), order);
       order.firestoreId = docRef.id;
-      if (sendWa && phone) await dispatchWhatsAppMessage(phone, `Olá *${order.customerName}*! Pedido *${order.id}* registrado na *${currentStore.name}*! Total: ${formatBRL(order.total)}.`, false);
+      if (sendWa && phone) await dispatchWhatsAppMessage(phone, `Olá *${order.customerName}*! Pedido *${order.id}* registrado na *${currentStore.name}*! Total: ${formatBRL(order.total)}.`, false, true);
       clearPdvCart();
       switchAdminTab("orders");
       showToast(`Pedido ${order.id} registrado!`, "success");
@@ -3365,7 +3728,7 @@
         }
       }
     }
-    async function dispatchWhatsAppMessage(phone, message, silent = false, account = null) {
+    async function dispatchWhatsAppMessage(phone, message, silent = false, customerNotice = false) {
       let digits = String(phone).replace(/\D/g, "");
       if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
       const w = currentStore.whatsapp || {};
@@ -3376,14 +3739,17 @@
           if (!base) throw new Error("Informe a URL do serviço Railway.");
           const token = await currentUser.getIdToken();
           const slug = currentSlug;
-          const sendingAccount = account === "secondary" || (!account && w.defaultAccount === "secondary") ? "secondary" : "primary";
-          if (sendingAccount === "secondary") await getWaSession({ base, slug, account:sendingAccount }, "status", token);
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(slug)}/whatsapp/send`, {
+          const sendingAccount = w.defaultAccount === "secondary" ? "secondary" : "primary";
+          if (!customerNotice && sendingAccount === "secondary") await getWaSession({ base, slug, account:sendingAccount }, "status", token);
+          const action = customerNotice ? "customer-notice" : "send";
+          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(slug)}/whatsapp/${action}`, {
             method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-            body: JSON.stringify({ phone: digits, text: message, account:sendingAccount })
+            body: JSON.stringify({ phone: digits, text: message, ...(customerNotice ? {} : { account:sendingAccount }) })
           });
           const data = await resp.json().catch(() => ({}));
-          if (!resp.ok || data.accepted !== true) throw new Error(data.error || "Falha ao enviar mensagem.");
+          if (!resp.ok || data.accepted !== true) throw new Error(data.error || (customerNotice && resp.status === 404
+            ? "Atualize o serviço Railway para enviar pela linha da primeira conversa."
+            : "Falha ao enviar mensagem."));
           if (data.deliveryConfirmed === true) {
             if (!silent) showToast(`WhatsApp confirmou a entrega para ${digits}.`, "success");
           } else if (!silent) {
@@ -3725,7 +4091,8 @@
       openCustomerDeliveryMap, confirmCustomerDeliveryPin,
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
-      switchPdvView, addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
+      addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
+      createCourierInvite, copyCourierInvite, registerCourier, startCourierTracking, stopCourierTracking,
       beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
