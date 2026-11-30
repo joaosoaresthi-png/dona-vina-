@@ -52,6 +52,9 @@
     #view-welcome { min-height: 100vh; background: #F1F5F9; display: flex; justify-content: center; }
     .welcome-shell { width: 100%; max-width: 520px; min-height: 100vh; background: #F8FAFC; padding: 24px 24px 36px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; box-shadow: 0 0 40px rgba(15,23,42,0.06); position: relative; }
     .welcome-top-bar { width: 100%; display: flex; justify-content: flex-end; }
+    .manager-footer { display:flex; justify-content:center; width:100%; padding:16px 14px 20px; border-top:1px solid var(--border); background:#fff; }
+    .manager-footer .admin-access-fab { background:#E2E8F0; color:#0F172A; border-color:#CBD5E1; box-shadow:none; }
+    .manager-footer .admin-access-fab:hover { background:#CBD5E1; }
     .welcome-admin-btn { background: rgba(15,23,42,0.08); color: #334155; padding: 7px 13px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
     .welcome-admin-btn:hover { background: var(--primary); color: #fff; }
     .welcome-center { width: 100%; display: flex; flex-direction: column; align-items: center; margin: auto 0; padding: 12px 0; }
@@ -143,6 +146,67 @@
     .rider-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 0; border-bottom:1px solid var(--border); }
     .rider-row:last-child { border-bottom:0; }
     .logistics-empty { padding:28px 18px; border:1px dashed #CBD5E1; border-radius:14px; text-align:center; color:var(--text-muted); background:#F8FAFC; }
+    .category-sort-row { display:flex; align-items:center; gap:12px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:#fff; }
+    .category-sort-row.dragging { opacity:.55; border-color:var(--primary); }
+    .category-drag-handle { width:36px; height:36px; display:grid; place-items:center; border:1px solid var(--border); border-radius:9px; color:#475569; cursor:grab; touch-action:none; font-size:1.15rem; }
+    .category-drag-handle:active { cursor:grabbing; }
+    .category-sort-name { flex:1; min-width:0; }
+    /* Cardápio público: experiência móvel compacta inspirada na referência enviada. */
+    .customer-shell { max-width:520px; box-shadow:0 0 38px rgba(15,23,42,.08); }
+    .store-banner { height:126px; }
+    .store-header-card { margin:-24px 14px 0; padding:0 16px 14px; border:1px solid var(--border); border-radius:18px; background:#fff; box-shadow:0 5px 16px rgba(15,23,42,.06); z-index:6; }
+    .store-logo-row { height:43px; display:block; margin:0 0 7px; }
+    .store-logo { position:absolute; top:-38px; left:50%; transform:translateX(-50%); width:76px; height:76px; border-radius:50%; border:4px solid #fff; }
+    .store-status-pill { position:absolute; right:0; top:8px; padding:5px 9px; font-size:.7rem; }
+    .store-title-row { display:flex; flex-direction:column; align-items:center; gap:9px; text-align:center; }
+    .store-title-row h1 { font-size:1.16rem; line-height:1.25; }
+    .store-subtitle { font-size:.78rem; }
+    .store-address { margin-top:3px; color:var(--text-muted); font-size:.68rem; line-height:1.35; }
+    .store-meta-bar { justify-content:center; gap:7px; margin-top:10px; font-size:.68rem; }
+    .sticky-nav { top:0; padding:10px 14px 0; }
+    .search-box { margin-bottom:7px; }
+    .category-tabs { gap:12px; padding-bottom:0; }
+    .cat-tab { flex:0 0 auto; padding:8px 3px 10px; border-radius:0; background:transparent; color:#475569; font-size:.66rem; font-weight:800; letter-spacing:.025em; text-transform:uppercase; }
+    .cat-tab.active { color:var(--primary); background:transparent; box-shadow:inset 0 -2px 0 var(--primary); }
+    .menu-content { padding:14px 14px 28px; transition:opacity .18s ease,transform .18s ease; }
+    .menu-content.category-changing { opacity:.35; transform:translateY(5px); }
+    .customer-menu-heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:10px; }
+    .customer-menu-heading h2 { font-size:1rem; font-weight:800; }
+    .customer-menu-heading span { color:var(--text-muted); font-size:.68rem; }
+    .customer-products-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:0 1px 12px; }
+    .customer-product-card { min-width:0; overflow:hidden; display:flex; flex-direction:column; border:1px solid #E2E8F0; border-radius:9px; background:#fff; cursor:pointer; transition:border-color .16s,transform .16s,box-shadow .16s; }
+    .customer-product-card:hover { border-color:rgba(234,29,44,.45); transform:translateY(-1px); }
+    .customer-product-card:focus-visible { outline:3px solid rgba(234,29,44,.35); outline-offset:2px; }
+    .customer-product-image { aspect-ratio:1.28/1; position:relative; background:#F1F5F9; }
+    .customer-product-image img { width:100%; height:100%; object-fit:cover; }
+    .customer-product-body { min-height:128px; padding:8px; display:flex; flex-direction:column; }
+    .customer-product-title { font-size:.78rem; line-height:1.3; font-weight:800; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .customer-product-desc { margin-top:6px; color:var(--text-muted); font-size:.64rem; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .customer-product-price-row { display:flex; align-items:flex-end; gap:5px; margin-top:auto; padding-top:8px; }
+    .customer-product-price { color:var(--primary); font-weight:800; font-size:.83rem; white-space:nowrap; }
+    .customer-product-old-price { color:var(--text-muted); font-size:.64rem; text-decoration:line-through; }
+    .customer-product-add { margin-left:auto; width:25px; height:25px; flex:0 0 25px; border-radius:50%; display:grid; place-items:center; background:var(--primary); color:#fff; font-size:1.1rem; line-height:1; }
+    .delivery-neighborhood-map { position:relative; min-height:280px; padding:20px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:minmax(64px,auto); gap:12px; border:1px solid #CBD5E1; border-radius:16px; overflow:hidden; background:linear-gradient(135deg,#ECFDF5,#EFF6FF); }
+    .delivery-neighborhood-map::before,.delivery-neighborhood-map::after { content:""; position:absolute; background:rgba(148,163,184,.3); pointer-events:none; }
+    .delivery-neighborhood-map::before { width:1px; inset:0 auto 0 50%; }
+    .delivery-neighborhood-map::after { height:1px; inset:50% 0 auto; }
+    .delivery-map-center,.delivery-map-zone { position:relative; z-index:1; display:grid; place-items:center; min-height:64px; padding:10px; text-align:center; border:1px solid #CBD5E1; border-radius:12px; background:#fff; color:#334155; }
+    .delivery-map-center { border:2px solid #16A34A; background:#DCFCE7; font-weight:800; }
+    .delivery-map-zone { cursor:pointer; font-weight:700; }
+    .delivery-map-zone.active { outline:3px solid rgba(234,29,44,.24); border-color:var(--primary); }
+    .delivery-map-zone span { display:block; font-size:.78rem; color:var(--text-muted); font-weight:600; }
+    .customer-footer-signature,.welcome-footer-signature { color:#94A3B8; font-size:.72rem; font-weight:600; text-align:center; padding:10px 8px 18px; }
+    #cust-floating-cart { bottom:0; width:min(520px,100%); border-radius:12px 12px 0 0; background:#48B34F; box-shadow:0 -4px 16px rgba(15,23,42,.15); }
+    @media (max-width:600px) {
+      .store-banner { height:112px; }
+      .store-header-card { margin-left:10px; margin-right:10px; padding-left:12px; padding-right:12px; }
+      .sticky-nav { padding-left:12px; padding-right:12px; }
+      .store-title-row h1 { font-size:1.08rem; }
+      .customer-products-grid { gap:7px; }
+      .customer-product-title { font-size:.7rem; }
+      .customer-product-desc { font-size:.6rem; }
+      .customer-product-image { aspect-ratio:1/1; }
+    }
 
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,0.6); backdrop-filter: blur(3px); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; }
     .modal-box { background: var(--surface); border-radius: 16px; width: 100%; max-width: 540px; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); }
@@ -328,12 +392,6 @@
   <!-- TELA INICIAL PERSONALIZADA DA LOJA (ANTES DO CARDÁPIO) -->
   <div id="view-welcome" class="hidden">
     <div class="welcome-shell">
-      <div class="welcome-top-bar">
-        <button type="button" class="welcome-admin-btn" onclick="switchView('login')">
-          <i data-lucide="lock" style="width:13px;height:13px;"></i> Painel Gestor
-        </button>
-      </div>
-
       <div class="welcome-center">
         <div class="welcome-logo-box">
           <img id="welcome-logo" src="" alt="Logo da Loja" />
@@ -395,9 +453,10 @@
         </div>
       </div>
 
-      <div style="font-size:0.72rem;color:#94A3B8;font-weight:600;">
-        Cardápio Digital • Acompanhamento em Tempo Real
+      <div class="manager-footer" style="margin-top:18px;">
+        <button type="button" class="admin-access-fab" onclick="switchView('login')"><i data-lucide="lock" style="width:13px;height:13px;"></i> Painel Gestor</button>
       </div>
+      <div class="welcome-footer-signature">Cardápio Digital • Acompanhamento em Tempo Real · @joaosoarestech</div>
     </div>
   </div>
 
@@ -433,9 +492,6 @@
           <button type="button" class="admin-access-fab" onclick="switchView('welcome')">
             <i data-lucide="arrow-left" style="width:14px;height:14px;"></i> Início / Rastrear
           </button>
-          <button type="button" class="admin-access-fab" onclick="switchView('login')">
-            <i data-lucide="lock" style="width:14px;height:14px;"></i> Painel Gestor
-          </button>
         </div>
       </div>
       <div class="store-header-card">
@@ -447,6 +503,7 @@
           <div>
             <h1 id="cust-store-name">Brava Burger & Grill</h1>
             <p id="cust-store-subtitle" class="store-subtitle">Hambúrgueres artesanais na brasa & porções</p>
+            <p id="cust-store-address" class="store-address"></p>
           </div>
           <div style="display:flex;gap:6px;">
             <button type="button" class="btn btn-outline btn-sm" onclick="openTrackOrdersModal()"><i data-lucide="package-search" style="width:15px;height:15px;"></i> Meus Pedidos</button>
@@ -454,7 +511,8 @@
           </div>
         </div>
         <div class="store-meta-bar">
-          <span class="store-meta-item"><i data-lucide="clock" style="width:14px;height:14px;"></i> <span id="cust-eta">35-50 min</span></span>
+          <span class="store-meta-item"><i data-lucide="bike" style="width:14px;height:14px;"></i> Entrega <span id="cust-eta">35-50 min</span></span>
+          <span class="store-meta-item"><i data-lucide="shopping-bag" style="width:14px;height:14px;"></i> Retirada <span id="cust-pickup-eta">25 min</span></span>
         </div>
       </div>
       <div id="cust-closed-banner" class="closed-alert-banner hidden">
@@ -469,6 +527,10 @@
         <div id="cust-category-tabs" class="category-tabs"></div>
       </div>
       <div id="cust-menu-container" class="menu-content"></div>
+      <div class="manager-footer">
+        <button type="button" class="admin-access-fab" onclick="switchView('login')"><i data-lucide="lock" style="width:14px;height:14px;"></i> Painel Gestor</button>
+      </div>
+      <div class="customer-footer-signature">@joaosoarestech</div>
       <div id="cust-floating-cart" class="floating-cart-bar hidden" onclick="openCartDrawer()">
         <div style="display:flex;align-items:center;gap:10px;">
           <span id="cart-bar-count" class="cart-badge-count">0</span>
@@ -491,7 +553,7 @@
       <form onsubmit="handleAdminLogin(event)">
         <div class="form-group">
           <label class="form-label">E-mail Administrativo</label>
-          <input type="email" id="login-email" class="form-input" required placeholder="joaosoaresthi@gmail.com" />
+          <input type="email" id="login-email" class="form-input" required placeholder="Digite o e-mail da sua loja" autocomplete="username" />
         </div>
         <div class="form-group">
           <label class="form-label">Senha</label>
@@ -499,8 +561,7 @@
         </div>
         <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width:100%;padding:12px;margin-top:6px;">Entrar no Painel</button>
       </form>
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);font-size:0.8rem;">
-        <button type="button" style="color:var(--primary);font-weight:700;" onclick="fillDemoLogin()">Preencher E-mail Master</button>
+      <div style="display:flex;justify-content:center;align-items:center;margin-top:16px;padding-top:16px;border-top:1px solid var(--border);font-size:0.8rem;">
         <button type="button" style="color:var(--text-muted);font-weight:600;" onclick="switchView('welcome')">← Voltar à Loja</button>
       </div>
     </div>
@@ -512,7 +573,6 @@
         <img id="admin-sidebar-logo" src="" alt="Logo" />
         <div class="sidebar-brand-info">
           <h4 id="admin-sidebar-name">Brava Burger & Grill</h4>
-          <div id="sidebar-firebase-badge" class="sidebar-connected hidden"><span class="pulse-dot"></span> <span>Firebase Conectado</span></div>
         </div>
       </div>
       <nav class="sidebar-nav">
@@ -544,6 +604,7 @@
       </nav>
       <div class="sidebar-footer">
         <button type="button" class="sidebar-btn-live" onclick="openStorePublicLink()"><i data-lucide="external-link" style="width:16px;height:16px;"></i> Abrir Cardápio da Loja</button>
+        <a id="sidebar-support-link" class="sidebar-btn-live hidden" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:flex;justify-content:center;align-items:center;gap:8px;"><i data-lucide="life-buoy" style="width:16px;height:16px;"></i> Suporte</a>
         <button type="button" class="sidebar-btn-logout" onclick="handleAdminLogout()"><i data-lucide="log-out" style="width:15px;height:15px;"></i> Sair do Painel</button>
       </div>
     </aside>
@@ -639,27 +700,21 @@
               <div style="display:flex;justify-content:space-between;font-size:1.05rem;font-weight:800;margin-top:4px;"><span>Total Final:</span><span id="pdv-total" style="color:var(--success);">R$ 0,00</span></div>
               <div id="pdv-change-result" style="font-size:0.8rem;color:var(--warning);font-weight:700;margin-top:4px;" class="hidden"></div>
             </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-              <button type="button" class="btn btn-dark" onclick="submitPdvOrder(false, false)">Registrar Pedido</button>
-              <button type="button" class="btn btn-outline" onclick="submitPdvOrder(false, true)"><i data-lucide="printer" style="width:15px;height:15px;"></i> Registrar + Imprimir</button>
-            </div>
             <button type="button" class="btn btn-whatsapp" style="width:100%;" onclick="submitPdvOrder(true, true)"><i data-lucide="send" style="width:15px;height:15px;"></i> Registrar + WhatsApp + Imprimir</button>
           </div>
         </div>
         </div>
         <div id="pdv-view-logistics" class="hidden">
           <div class="panel-card" style="margin-bottom:18px;">
-            <h3 style="font-size:1.08rem;font-weight:800;">Entrega por CEP e distância</h3>
-            <p style="font-size:.82rem;color:var(--text-muted);margin:4px 0 14px;">Associe cada faixa de CEP a uma distância em quilômetros e à respectiva taxa. A cobertura é conferida pelo CEP informado no checkout, sem usar bairros.</p>
-            <form onsubmit="addDeliveryZone(event)" style="display:grid;grid-template-columns:repeat(4,minmax(120px,1fr)) auto;gap:9px;align-items:end;margin-bottom:12px;">
-              <div><label class="form-label" for="delivery-zone-cep-start">CEP inicial</label><input id="delivery-zone-cep-start" type="text" class="form-input" inputmode="numeric" maxlength="9" oninput="formatCepInput(this)" required placeholder="83000-000" /></div>
-              <div><label class="form-label" for="delivery-zone-cep-end">CEP final</label><input id="delivery-zone-cep-end" type="text" class="form-input" inputmode="numeric" maxlength="9" oninput="formatCepInput(this)" required placeholder="83009-999" /></div>
-              <div><label class="form-label" for="delivery-zone-distance">Distância estimada (km)</label><input id="delivery-zone-distance" type="number" class="form-input" min="0.1" step="0.1" required placeholder="Ex.: 3" /></div>
-              <div><label class="form-label" for="delivery-zone-fee">Taxa (R$)</label><input id="delivery-zone-fee" type="number" class="form-input" min="0" step="0.01" required placeholder="Ex.: 6,00" /></div>
-              <button type="submit" class="btn btn-primary">Adicionar faixa</button>
+            <h3 style="font-size:1.08rem;font-weight:800;">Taxas de entrega por bairro</h3>
+            <p style="font-size:.82rem;color:var(--text-muted);margin:4px 0 14px;">Mapa esquemático, sem limites geográficos oficiais: use o bairro da loja como centro e cadastre os bairros atendidos com sua taxa. O CEP ajuda a preencher o endereço e confirmar o bairro.</p>
+            <form onsubmit="addDeliveryNeighborhood(event)" style="display:grid;grid-template-columns:minmax(180px,2fr) minmax(120px,1fr) auto;gap:9px;align-items:end;margin-bottom:14px;">
+              <div><label class="form-label" for="delivery-neighborhood-name">Bairro atendido</label><input id="delivery-neighborhood-name" type="text" class="form-input" maxlength="80" required placeholder="Ex.: São Marcos" /></div>
+              <div><label class="form-label" for="delivery-neighborhood-fee">Taxa (R$)</label><input id="delivery-neighborhood-fee" type="number" class="form-input" min="0" step="0.01" required placeholder="Ex.: 8,00" /></div>
+              <button type="submit" class="btn btn-primary">Adicionar bairro</button>
             </form>
-            <p style="font-size:.76rem;color:var(--text-muted);">A distância cadastrada é uma estimativa atribuída à faixa de CEP. O cálculo de quilometragem real de rua exige geolocalização por serviço externo.</p>
-            <div id="pdv-delivery-zones"></div>
+            <div id="pdv-delivery-map" class="delivery-neighborhood-map" aria-label="Mapa ilustrativo dos bairros de entrega"></div>
+            <div id="pdv-delivery-zones" style="margin-top:12px;"></div>
           </div>
           <div class="logistics-layout">
             <div class="panel-card">
@@ -692,7 +747,7 @@
               <button type="button" class="btn btn-primary" onclick="openProductEditor()"><i data-lucide="plus" style="width:16px;height:16px;"></i> Novo Produto</button>
             </div>
           </div>
-          <div id="admin-products-list" class="products-grid"></div>
+          <div id="admin-products-list"></div>
         </div>
       </section>
 
@@ -741,8 +796,13 @@
               </div>
               <div style="margin-bottom:14px;padding:14px;background:#F8FAFC;border-radius:12px;border:1px solid var(--border);">
                 <div class="form-group"><label class="form-label">URL do serviço</label><input type="url" id="wa-api-url" class="form-input" placeholder="https://seu-servico.up.railway.app" /></div>
-                <small style="color:var(--text-muted);">A sessão e o número conectado pertencem a esta loja.</small>
+                <small style="color:var(--text-muted);">Cada linha mantém seu próprio QR Code e sessão.</small>
               </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+                <button type="button" class="btn btn-outline btn-sm" onclick="selectWhatsAppAccount('primary')">Linha 1 · <span id="wa-account-primary-state">DESCONECTADO</span></button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="selectWhatsAppAccount('secondary')">Linha 2 · <span id="wa-account-secondary-state">DESCONECTADO</span></button>
+              </div>
+              <div class="form-group"><label class="form-label" for="wa-session-account">Gerenciar linha</label><select id="wa-session-account" class="form-select" onchange="selectWhatsAppAccount(this.value)"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select></div>
               <div id="wa-qr-box" class="qr-box-container">
                 <strong style="font-size:1rem;color:#15803D;">Sessão WhatsApp Pronta!</strong>
                 <p style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;max-width:360px;">Clique em <strong>Exibir QR Code</strong> para gerar o QR da loja.</p>
@@ -751,6 +811,7 @@
                 <button type="button" class="btn btn-primary btn-sm" onclick="saveWaSettings()">Salvar Conexão</button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="connectRailwayWhatsApp()">Exibir QR Code</button>
               </div>
+              <div class="form-group" style="margin-top:14px;margin-bottom:0;"><label class="form-label" for="wa-default-account">Linha padrão para avisos, status e rotas</label><select id="wa-default-account" class="form-select" onchange="saveWaSettings()"><option value="primary">Linha 1</option><option value="secondary">Linha 2</option></select><small style="color:var(--text-muted);">As duas linhas podem receber mensagens para o robô. Esta escolha define qual delas dispara os avisos.</small></div>
             </div>
             <div class="panel-card">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
@@ -766,6 +827,7 @@
                   <span class="tag-pill" onclick="copyTag('{total}')">{total}</span>
                   <span class="tag-pill" onclick="copyTag('{endereco}')">{endereco}</span>
                   <span class="tag-pill" onclick="copyTag('{tempo}')">{tempo}</span>
+                  <span class="tag-pill" onclick="copyTag('{loja}')">{loja}</span>
                 </div>
               </div>
               <div class="form-group"><label class="form-label">1. Confirmação ao Receber Pedido</label><textarea id="tpl-confirmacao" class="form-textarea" rows="2"></textarea></div>
@@ -773,6 +835,7 @@
               <div class="form-group"><label class="form-label">3. Pedido Pronto</label><textarea id="tpl-pronto" class="form-textarea" rows="2"></textarea></div>
               <div class="form-group"><label class="form-label">4. Saiu para Entrega</label><textarea id="tpl-entrega" class="form-textarea" rows="2"></textarea></div>
               <div class="form-group" style="margin-bottom:0;"><label class="form-label">5. Pedido Concluído</label><textarea id="tpl-concluido" class="form-textarea" rows="2"></textarea></div>
+              <div class="form-group" style="margin-top:14px;margin-bottom:0;padding-top:14px;border-top:1px solid var(--border);"><label class="form-label">Avaliação após 1 hora da saída para entrega</label><textarea id="tpl-review" class="form-textarea" rows="3" maxlength="1000" placeholder="Olá {cliente}! Como foi sua experiência com {loja}?"></textarea><small style="color:var(--text-muted);">O Railway envia esta mensagem uma hora depois que o pedido muda para “Em Entrega”. Use {cliente}, {pedido}, {loja}, {itens} e {total}.</small></div>
             </div>
           </div>
           <div>
@@ -847,6 +910,7 @@
               <div class="form-group"><label class="form-label">Nome do Estabelecimento</label><input type="text" id="set-name" class="form-input" required /></div>
               <div class="form-group"><label class="form-label">Subtítulo</label><input type="text" id="set-subtitle" class="form-input" /></div>
               <div class="form-group"><label class="form-label">WhatsApp da Loja (com DDD)</label><input type="text" id="set-phone" class="form-input" required /></div>
+              <div class="form-group"><label class="form-label">Bairro do estabelecimento (centro do mapa)</label><input type="text" id="set-store-neighborhood" class="form-input" placeholder="Ex.: São Marcos" /></div>
               <div class="form-group"><label class="form-label">Chave Pix</label><input type="text" id="set-pix" class="form-input" /></div>
               <div class="form-group"><label class="form-label">Tempo Entrega (ex: 35-50 min)</label><input type="text" id="set-eta" class="form-input" /></div>
               <div class="form-group"><label class="form-label">Tempo Retirada (ex: 25 min)</label><input type="text" id="set-pickup-eta" class="form-input" placeholder="25 min" /></div>
@@ -855,6 +919,7 @@
             </div>
               <div class="form-group"><label class="form-label">Endereço exato da loja (origem das rotas)</label><input type="text" id="set-address" class="form-input" placeholder="Rua, número, bairro, cidade e UF" /></div>
               <div class="form-group"><label class="form-label">CEP da loja</label><input type="text" id="set-store-cep" class="form-input" inputmode="numeric" maxlength="9" oninput="formatCepInput(this)" placeholder="00000-000" /></div>
+              <div id="master-support-setting" class="form-group hidden"><label class="form-label">WhatsApp de suporte (somente Master)</label><input type="tel" id="set-support-phone" class="form-input" inputmode="tel" placeholder="Ex.: 5541999999999" /><small style="color:var(--text-muted);">Esse número será usado pelo botão Suporte do painel desta loja.</small></div>
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;">
               <button type="submit" class="btn btn-primary">Salvar Configurações na Nuvem</button>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1020,11 +1085,12 @@
             <div class="cart-step-title">Onde entregamos?</div><p class="cart-step-caption">A taxa aparece depois que você informa o bairro.</p>
             <div id="cust-address-wrap" class="address-box-grid">
             <div style="font-size:0.78rem;font-weight:800;margin-bottom:8px;color:#334155;">Endereço Completo de Entrega</div>
-            <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-cep">CEP *</label><input type="text" id="cust-addr-cep" class="form-input" inputmode="numeric" autocomplete="postal-code" maxlength="9" oninput="formatCepInput(this);updateDeliveryQuote()" placeholder="00000-000" /></div>
+            <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-cep">CEP *</label><input type="text" id="cust-addr-cep" class="form-input" inputmode="numeric" autocomplete="postal-code" maxlength="9" oninput="handleCustomerCepInput(this)" onblur="lookupCustomerCep()" placeholder="00000-000" /></div>
             <div style="display:grid;grid-template-columns:2fr 0.8fr;gap:8px;margin-bottom:8px;">
               <div><label class="form-label">Rua / Avenida *</label><input type="text" id="cust-addr-street" class="form-input" oninput="updateDeliveryQuote()" placeholder="Digite a rua ou avenida" /></div>
               <div><label class="form-label">Número *</label><input type="text" id="cust-addr-number" class="form-input" oninput="updateDeliveryQuote()" placeholder="Número do imóvel" /></div>
             </div>
+            <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-neighborhood">Bairro *</label><input type="text" id="cust-addr-neighborhood" class="form-input" autocomplete="address-level3" oninput="updateDeliveryQuote()" placeholder="Bairro de entrega" /></div>
             <div style="margin-bottom:8px;"><label class="form-label" for="cust-addr-complement">Complemento / Apto</label><input type="text" id="cust-addr-complement" class="form-input" placeholder="Casa 2, Bloco B..." /></div>
             <div><label class="form-label">Ponto de Referência</label><input type="text" id="cust-addr-reference" class="form-input" placeholder="Próximo ao mercado / portão preto..." /></div>
             <p id="cust-delivery-quote-message" aria-live="polite" style="font-size:.8rem;color:var(--text-muted);margin-top:9px;">Informe rua, número e bairro para consultar a taxa de entrega.</p>
@@ -1159,6 +1225,9 @@
         eta: "35 - 50 min",
         pickupEta: "25 min",
         deliveryFee: 6.00,
+        storeNeighborhood: "",
+        deliveryNeighborhoods: [],
+        supportPhone: "",
         freeDeliveryAbove: 80.00,
         pixKey: "",
         primaryColor: "#EA1D2C",
@@ -1187,11 +1256,13 @@
         ],
         whatsapp: {
           provider: "railway_bridge", apiUrl: "https://dona-vina-production.up.railway.app",
+          defaultAccount: "primary",
           tplConfirmacao: "Olá {cliente}! ✅ Recebemos seu pedido *{pedido}*!\n\n*Itens:* {itens}\n*Total:* {total}\n*Previsão:* {tempo}. Já vamos preparar!",
           tplPreparo: "Olá {cliente}! Seu pedido {pedido} foi ACEITO! 🍔 Já está em preparo. Tempo estimado: {tempo}.",
           tplPronto: "Olá {cliente}! Seu pedido {pedido} está pronto para sair. 🍔",
           tplEntrega: "Boa notícia {cliente}! Seu pedido {pedido} SAIU PARA ENTREGA! 🛵 Endereço: {endereco}.",
           tplConcluido: "Pedido {pedido} CONCLUÍDO! 🎉 Obrigado pela preferência!",
+          tplReview: "Olá {cliente}! 😊 Já faz cerca de uma hora que seu pedido {pedido} saiu para entrega. Como foi sua experiência com a {loja}? Se puder, responda com uma nota de 1 a 5. Obrigado!",
           botEnabled: true,
           botWelcome: "Olá! 👋 Seja bem-vindo! Faça seu pedido pelo nosso cardápio digital:",
           botPix: "💳 Nossa chave Pix é {pix}. Envie o comprovante por aqui!",
@@ -1212,6 +1283,7 @@
     let unsubscribeTrackOrders = null;
     let publicViewStage = "welcome";
     let activeCustomerCat = null;
+    let customerCategoryTransitionTimer = null;
     let customerCart = [];
     let cartCheckoutStep = "cart";
     let isSubmittingCustomerOrder = false;
@@ -1222,13 +1294,21 @@
     let pdvCart = [];
     let pdvCategoryFilter = "all";
     let editorGroupsDraft = [];
+    let draggingCategoryId = null;
+    let pointerCategoryDrag = null;
+    let selectedWhatsAppAccount = "primary";
+    const waAccountStates = { primary: "disconnected", secondary: "disconnected" };
     window.currentStore = currentStore;
 
     const isMasterUser = () => Boolean(currentUser && (currentUser.email || "").toLowerCase() === MASTER_EMAIL.toLowerCase());
     const syncMasterMenuVisibility = () => {
       const master = isMasterUser();
       document.getElementById("nav-saas-master").classList.toggle("hidden", !master);
-      document.getElementById("sidebar-firebase-badge").classList.toggle("hidden", !master);
+      document.getElementById("master-support-setting")?.classList.toggle("hidden", !master);
+      const support = document.getElementById("sidebar-support-link");
+      const supportDigits = normalizeWhatsAppPhone(currentStore?.supportPhone || "");
+      support?.classList.toggle("hidden", !supportDigits);
+      if (support && supportDigits) support.href = `https://wa.me/${supportDigits}?text=${encodeURIComponent("Olá! Preciso de suporte.")}`;
     };
     const syncUrlSlug = (slug, keepPainel = false) => {
       try {
@@ -1242,6 +1322,7 @@
     };
 
     const formatBRL = (val) => Number(val || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    function escapeHtml(value) { return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]); }
     const normalizePhoneDigits = (val) => {
       let d = String(val || "").replace(/\D/g, "");
       if (d.startsWith("55") && (d.length === 12 || d.length === 13)) d = d.slice(2);
@@ -1309,6 +1390,39 @@
       input.value = digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits;
     }
 
+    let customerCepLookup = "";
+    function handleCustomerCepInput(input) {
+      formatCepInput(input);
+      input.dataset.locality = "";
+      customerCepLookup = "";
+      updateDeliveryQuote();
+    }
+    async function lookupCustomerCep() {
+      const input = document.getElementById("cust-addr-cep");
+      const cep = normalizeCep(input?.value);
+      if (cep.length !== 8 || customerCepLookup === cep) return;
+      customerCepLookup = cep;
+      input.dataset.locality = "";
+      const quote = document.getElementById("cust-delivery-quote-message");
+      if (quote) quote.textContent = "Consultando CEP…";
+      try {
+        const response = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { headers: { Accept: "application/json" } });
+        if (!response.ok) throw new Error("Consulta de CEP indisponível.");
+        const data = await response.json();
+        if (data.erro) throw new Error("CEP não encontrado. Confira os números.");
+        const street = document.getElementById("cust-addr-street");
+        const neighborhood = document.getElementById("cust-addr-neighborhood");
+        if (street && !street.value.trim() && data.logradouro) street.value = data.logradouro;
+        if (neighborhood && !neighborhood.value.trim() && data.bairro) neighborhood.value = data.bairro;
+        if (input) input.dataset.locality = [data.localidade, data.uf].filter(Boolean).join(" - ");
+        updateDeliveryQuote();
+        if (quote && (!data.bairro || !data.logradouro)) quote.textContent = "CEP encontrado. Complete rua e bairro para conferir a taxa.";
+      } catch (error) {
+        customerCepLookup = "";
+        if (quote) quote.textContent = `${error.message} Você pode preencher o endereço manualmente.`;
+      }
+    }
+
     function normalizeStoreMenu(store) {
       const categories = (Array.isArray(store.categories) ? store.categories : []).map((category, index) => {
         const name = String(category.name || category.title || category.label || "").trim();
@@ -1331,6 +1445,28 @@
       return { ...store, categories, products };
     }
 
+    function ensureComboCategory(store) {
+      const categories = store.categories || [];
+      let comboCategory = categories.find(category => ["combo", "combos"].includes(normalizeCategoryKey(category.name)));
+      let changed = false;
+      if (!comboCategory) {
+        let id = "cat-combos";
+        let suffix = 1;
+        while (categories.some(category => String(category.id) === id)) id = `cat-combos-${suffix++}`;
+        comboCategory = { id, name: "Combos" };
+        categories.push(comboCategory);
+        changed = true;
+      }
+      for (const product of store.products || []) {
+        if (/\bcombos?\b/.test(normalizeCategoryKey(product.name)) && product.categoryId !== comboCategory.id) {
+          product.categoryId = comboCategory.id;
+          changed = true;
+        }
+      }
+      store.categories = categories;
+      return changed;
+    }
+
     function buildFormattedAddress(prefix) {
       const cep = document.getElementById(`${prefix}-addr-cep`)?.value || "";
       const street = (document.getElementById(`${prefix}-addr-street`)?.value || "").trim();
@@ -1339,7 +1475,8 @@
       const complement = (document.getElementById(`${prefix}-addr-complement`)?.value || "").trim();
       const reference = (document.getElementById(`${prefix}-addr-reference`)?.value || "").trim();
       if (!street) return "";
-      let line = `${street}${number ? ", nº " + number : ""}${neighborhood ? " - Bairro: " + neighborhood : ""}${normalizeCep(cep).length === 8 ? " · CEP " + formatCep(cep) : ""}`;
+      const locality = document.getElementById(`${prefix}-addr-cep`)?.dataset.locality || "";
+      let line = `${street}${number ? ", nº " + number : ""}${neighborhood ? " - Bairro: " + neighborhood : ""}${locality ? ` - ${locality}` : ""}${normalizeCep(cep).length === 8 ? " · CEP " + formatCep(cep) : ""}`;
       if (complement) line += ` (${complement})`;
       if (reference) line += ` | Ref: ${reference}`;
       return line;
@@ -1452,6 +1589,7 @@
           currentStore.products = [...existingMenu.products, ...importedMenu.products];
         }
         currentStore = normalizeStoreMenu(currentStore);
+        ensureComboCategory(currentStore);
         await persistStoreData();
         closeImportMenuModal();
         initAdminDashboard();
@@ -1476,6 +1614,9 @@
           }
         } else {
           currentStore = normalizeStoreMenu({ slug, ...snap.data() });
+        }
+        if (isAdminMode && ensureComboCategory(currentStore)) {
+          await updateDoc(storeRef, { categories: currentStore.categories, products: currentStore.products }).catch(() => showToast("Não foi possível organizar automaticamente os produtos com “combo”.", "warning"));
         }
         applyBrandTheme();
 
@@ -1714,7 +1855,9 @@
       document.getElementById("cust-logo").src = s.logo;
       document.getElementById("cust-store-name").textContent = s.name;
       document.getElementById("cust-store-subtitle").textContent = s.subtitle;
+      document.getElementById("cust-store-address").textContent = s.address || "";
       document.getElementById("cust-eta").textContent = s.eta;
+      document.getElementById("cust-pickup-eta").textContent = s.pickupEta || "25 min";
 
       const badge = document.getElementById("cust-status-badge");
       const closedAlert = document.getElementById("cust-closed-banner");
@@ -1723,42 +1866,51 @@
       closedAlert.classList.toggle("hidden", s.isOpen);
 
       const categories = s.categories || [];
-      if (!categories.some(category => category.id === activeCustomerCat)) activeCustomerCat = categories[0]?.id || null;
-      document.getElementById("cust-category-tabs").innerHTML = categories
-        .map(c => `<button type="button" class="cat-tab ${activeCustomerCat === c.id ? "active" : ""}" onclick="selectCustomerCat('${c.id}')">${c.name}</button>`).join("");
+      const hasPromos = (s.products || []).some(product => product.available !== false && (product.isPromo || Number(product.oldPrice) > Number(product.price)));
+      if (activeCustomerCat === "__promotions__" && !hasPromos) activeCustomerCat = null;
+      if (!categories.some(category => category.id === activeCustomerCat) && activeCustomerCat !== "__promotions__") activeCustomerCat = categories[0]?.id || (hasPromos ? "__promotions__" : null);
+      const categoryTabs = document.getElementById("cust-category-tabs");
+      categoryTabs.innerHTML = `${hasPromos ? `<button type="button" class="cat-tab ${activeCustomerCat === "__promotions__" ? "active" : ""}" data-customer-category="__promotions__">Promoções</button>` : ""}${categories
+        .map(c => `<button type="button" class="cat-tab ${activeCustomerCat === c.id ? "active" : ""}" data-customer-category="${escapeHtml(c.id)}">${escapeHtml(c.name)}</button>`).join("")}`;
+      categoryTabs.querySelectorAll("[data-customer-category]").forEach(button => button.addEventListener("click", () => selectCustomerCat(button.dataset.customerCategory)));
 
       renderCustomerMenu();
       updateFloatingCartBar();
       if (window.lucide) lucide.createIcons();
     }
 
-    function selectCustomerCat(catId) { activeCustomerCat = catId; renderCustomerStorefront(); }
+    function selectCustomerCat(catId) {
+      if (catId === activeCustomerCat) return;
+      activeCustomerCat = catId;
+      const menu = document.getElementById("cust-menu-container");
+      menu.classList.add("category-changing");
+      window.clearTimeout(customerCategoryTransitionTimer);
+      customerCategoryTransitionTimer = window.setTimeout(() => {
+        renderCustomerStorefront();
+        requestAnimationFrame(() => menu.classList.remove("category-changing"));
+      }, 90);
+    }
 
     function renderCustomerMenu() {
       const q = (document.getElementById("cust-search-input").value || "").toLowerCase().trim();
-      const cats = (currentStore.categories || []).filter(c => c.id === activeCustomerCat);
-      let html = "";
-      cats.forEach(cat => {
-        const items = (currentStore.products || []).filter(p => p.available && p.categoryId === cat.id && (!q || p.name.toLowerCase().includes(q) || (p.desc || "").toLowerCase().includes(q)));
-        if (!items.length) return;
-        html += `<div class="menu-section"><h2 class="menu-section-title">${cat.name}</h2><div class="products-grid">` +
-          items.map(p => `
-            <div class="product-card" role="button" tabindex="0" aria-label="Ver ${p.name}, ${formatBRL(p.price)}" onclick="openProductModal('${p.id}', 'customer')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductModal('${p.id}','customer')}">
-              <div class="product-info">
-                <div><div class="product-name">${p.name}</div><div class="product-desc">${p.desc || ""}</div></div>
-                <div class="product-price-row">
-                  <span class="product-price">${formatBRL(p.price)}</span>
-                  ${p.oldPrice ? `<span class="product-old-price">${formatBRL(p.oldPrice)}</span>` : ""}
-                  <span class="product-add-hint" aria-hidden="true">+</span>
-                </div>
-              </div>
-              <div class="product-img-wrap">
-                ${p.oldPrice || p.isPromo ? '<span class="promo-tag">Promo</span>' : ""}
-                <img src="${p.img || currentStore.logo}" alt="${p.name}" loading="lazy" />
-              </div>
-            </div>`).join("") + `</div></div>`;
+      const promotions = activeCustomerCat === "__promotions__";
+      const category = (currentStore.categories || []).find(item => item.id === activeCustomerCat);
+      const items = (currentStore.products || []).filter(product => product.available !== false &&
+        (promotions ? (product.isPromo || Number(product.oldPrice) > Number(product.price)) : product.categoryId === activeCustomerCat) &&
+        (!q || product.name.toLowerCase().includes(q) || (product.desc || "").toLowerCase().includes(q)));
+      const title = promotions ? "Promoções" : category?.name || "Cardápio";
+      const html = items.length ? `<section class="menu-section"><div class="customer-menu-heading"><h2>${escapeHtml(title)}</h2><span>${items.length} ${items.length === 1 ? "opção" : "opções"}</span></div><div class="customer-products-grid">${items.map(p => `
+        <div class="customer-product-card" data-product-id="${escapeHtml(p.id)}" role="button" tabindex="0" aria-label="Ver ${escapeHtml(p.name)}, ${formatBRL(p.price)}">
+          <div class="customer-product-image">${p.oldPrice || p.isPromo ? '<span class="promo-tag">Promo</span>' : ""}<img src="${escapeHtml(p.img || currentStore.logo)}" alt="${escapeHtml(p.name)}" loading="lazy" /></div>
+          <div class="customer-product-body"><div class="customer-product-title">${escapeHtml(p.name)}</div><div class="customer-product-desc">${escapeHtml(p.desc || "")}</div><div class="customer-product-price-row"><span class="customer-product-price">${formatBRL(p.price)}</span>${p.oldPrice ? `<span class="customer-product-old-price">${formatBRL(p.oldPrice)}</span>` : ""}<span class="customer-product-add" aria-hidden="true">+</span></div></div>
+        </div>`).join("")}</div></section>` : "";
+      const menu = document.getElementById("cust-menu-container");
+      menu.innerHTML = html || '<p style="text-align:center;color:var(--text-muted);padding:32px 0;">Nenhum produto encontrado.</p>';
+      menu.querySelectorAll("[data-product-id]").forEach(card => {
+        const open = () => openProductModal(card.dataset.productId, "customer");
+        card.addEventListener("click", open);
+        card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } });
       });
-      document.getElementById("cust-menu-container").innerHTML = html || '<p style="text-align:center;color:var(--text-muted);padding:32px 0;">Nenhum produto encontrado.</p>';
     }
 
     function openStoreInfoModal() {
@@ -1946,11 +2098,15 @@
     }
 
     function customerAddressReady() {
-      return Boolean(normalizeCep(document.getElementById("cust-addr-cep")?.value).length === 8 && document.getElementById("cust-addr-street")?.value.trim() && document.getElementById("cust-addr-number")?.value.trim());
+      return Boolean(normalizeCep(document.getElementById("cust-addr-cep")?.value).length === 8 && document.getElementById("cust-addr-street")?.value.trim() && document.getElementById("cust-addr-number")?.value.trim() && document.getElementById("cust-addr-neighborhood")?.value.trim());
     }
 
     function findCustomerDeliveryZone() {
       if (!customerAddressReady()) return null;
+      const neighborhood = normalizeCategoryKey(document.getElementById("cust-addr-neighborhood").value);
+      const neighborhoodZone = (currentStore.deliveryNeighborhoods || []).find(zone => normalizeCategoryKey(zone.name) === neighborhood);
+      if (neighborhoodZone) return { ...neighborhoodZone, deliveryType: "neighborhood" };
+      if ((currentStore.deliveryNeighborhoods || []).length) return null;
       const cep = Number(normalizeCep(document.getElementById("cust-addr-cep").value));
       return (currentStore.deliveryZones || []).find(zone => {
         const start = normalizeCep(zone.cepStart), end = normalizeCep(zone.cepEnd);
@@ -1996,10 +2152,10 @@
       const quoteMessage = document.getElementById("cust-delivery-quote-message");
       if (quoteMessage) {
         if (cartDeliveryMode === "pickup") quoteMessage.textContent = "Retirada no local sem taxa de entrega.";
-        else if (!customerAddressReady()) quoteMessage.textContent = "Informe CEP, rua e número para consultar a taxa de entrega.";
-        else if (!(currentStore.deliveryZones || []).some(z => z.cepStart && z.cepEnd)) quoteMessage.textContent = "A loja ainda não cadastrou faixas de CEP e distância.";
-        else if (fee === null) quoteMessage.textContent = `O CEP ${formatCep(document.getElementById("cust-addr-cep").value)} não está em uma faixa atendida. Escolha retirada ou confirme com a loja.`;
-        else quoteMessage.textContent = `Distância estimada cadastrada: ${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km · entrega ${formatBRL(fee)}.`;
+        else if (!customerAddressReady()) quoteMessage.textContent = "Informe CEP, rua, número e bairro para consultar a taxa de entrega.";
+        else if (!(currentStore.deliveryNeighborhoods || []).length && !(currentStore.deliveryZones || []).some(z => z.cepStart && z.cepEnd)) quoteMessage.textContent = "A loja ainda não cadastrou bairros com taxa de entrega.";
+        else if (fee === null) quoteMessage.textContent = `O bairro informado não está na área de entrega. Confira o nome ou escolha retirada.`;
+        else quoteMessage.textContent = zone.deliveryType === "neighborhood" ? `Bairro ${zone.name} atendido · taxa ${formatBRL(fee)}.` : `Faixa de CEP atendida · taxa ${formatBRL(fee)}.`;
       }
       document.getElementById("checkout-sub").textContent = formatBRL(subtotal);
       document.getElementById("checkout-fee").textContent = fee === null ? "Preencha o endereço" : fee === 0 ? "Grátis" : formatBRL(fee);
@@ -2030,8 +2186,9 @@
       const changeFor = payment === "Dinheiro" ? Number(document.getElementById("cust-order-change").value || 0) : 0;
       if (!name || !phone) { showToast("Preencha seu nome e WhatsApp.", "warning"); return; }
       if (!/^55\d{10,11}$/.test(phone)) { showToast("Informe um WhatsApp válido com DDD.", "warning"); return; }
-      if (cartDeliveryMode === "delivery" && (cep.length !== 8 || !street || !number)) {
-        showToast("Informe um CEP válido, rua e número para entrega.", "warning"); return;
+      const neighborhood = document.getElementById("cust-addr-neighborhood").value.trim();
+      if (cartDeliveryMode === "delivery" && (cep.length !== 8 || !street || !number || !neighborhood)) {
+        showToast("Informe CEP, rua, número e bairro para entrega.", "warning"); return;
       }
       const zone = cartDeliveryMode === "delivery" ? findCustomerDeliveryZone() : null;
       if (cartDeliveryMode === "delivery" && !zone) { showToast("A loja não atende esse CEP. Escolha retirada ou fale com a loja.", "warning"); return; }
@@ -2043,7 +2200,7 @@
       const newOrder = {
         id: "PED-" + Math.floor(1000 + Math.random() * 9000),
         customerName: name, customerPhone: phone, type: cartDeliveryMode,
-        address: fullAddress, deliveryCep: zone ? formatCep(cep) : "",
+        address: fullAddress, deliveryCep: zone ? formatCep(cep) : "", deliveryNeighborhood: zone?.name || neighborhood,
         deliveryDistanceKm: zone ? Number(zone.distanceKm || zone.maxKm) : 0, deliveryRadiusKm: zone ? Number(zone.distanceKm || zone.maxKm) : 0,
         payment, changeFor, items: structuredClone(customerCart), subtotal, fee, discount, total,
         status: "novo", createdAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
@@ -2084,7 +2241,6 @@
       finally { isSubmittingCustomerOrder = false; submitButton.disabled = false; submitButton.textContent = "Finalizar pedido"; }
     }
 
-    function fillDemoLogin() { document.getElementById("login-email").value = MASTER_EMAIL; document.getElementById("login-pass").focus(); }
     async function handleAdminLogin(e) {
       e.preventDefault();
       const btn = document.getElementById("login-submit-btn");
@@ -2170,15 +2326,10 @@
       const zonesList = document.getElementById("pdv-delivery-zones");
       if (!queue || !riderList || !zonesList) return;
       const deliveryZones = Array.isArray(currentStore.deliveryZones) ? currentStore.deliveryZones : [];
-      zonesList.innerHTML = deliveryZones.length ? deliveryZones.slice().sort((a, b) => Number(a.distanceKm || a.maxKm) - Number(b.distanceKm || b.maxKm)).map(zone => {
-        const start = normalizeCep(zone.cepStart), end = normalizeCep(zone.cepEnd);
-        const hasCepRange = start.length === 8 && end.length === 8;
-        const label = hasCepRange
-          ? `${formatCep(start)}–${formatCep(end)} · distância estimada ${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km`
-          : `Faixa antiga por bairro (${(zone.neighborhoods || []).join(", ") || "sem CEP cadastrado"}) · recadastre por CEP`;
-        const title = hasCepRange ? `${Number(zone.distanceKm || zone.maxKm).toLocaleString("pt-BR")} km · ${formatBRL(zone.fee)}` : `${formatBRL(zone.fee)} · migração necessária`;
-        return `<div class="rider-row"><div><strong>${title}</strong><div style="font-size:.78rem;color:var(--text-muted);">${label}</div></div><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" onclick="removeDeliveryZone('${zone.id}')">Remover</button></div>`;
-      }).join("") : `<div class="logistics-empty">Nenhuma faixa cadastrada. Cadastre CEPs e distâncias para aceitar pedidos com entrega.</div>`;
+      renderDeliveryNeighborhoodMap();
+      const neighborhoodRows = (currentStore.deliveryNeighborhoods || []).map(zone => `<div class="rider-row"><div><strong>${escapeHtml(zone.name)}</strong><div style="font-size:.78rem;color:var(--text-muted);">${formatBRL(zone.fee)} · clique no mapa para editar</div></div><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" onclick="removeDeliveryNeighborhood('${escapeHtml(zone.id)}')">Remover</button></div>`).join("");
+      const legacyRows = deliveryZones.length ? `<details><summary style="cursor:pointer;color:var(--text-muted);font-size:.8rem;">Faixas antigas por CEP (mantidas para compatibilidade)</summary>${deliveryZones.map(zone => `<div class="rider-row"><div><strong>${formatBRL(zone.fee)}</strong><div style="font-size:.78rem;color:var(--text-muted);">${formatCep(zone.cepStart)}–${formatCep(zone.cepEnd)}</div></div><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" onclick="removeDeliveryZone('${zone.id}')">Remover</button></div>`).join("")}</details>` : "";
+      zonesList.innerHTML = neighborhoodRows + legacyRows;
       const ready = currentOrders.filter(o => o.status === "pronto" && o.type === "delivery");
       const riders = Array.isArray(currentStore.motoboys) ? currentStore.motoboys : [];
       const count = document.getElementById("pdv-ready-count");
@@ -2196,13 +2347,53 @@
               <option value="">Escolha um motoboy…</option>${riders.map(r => `<option value="${r.id}" ${o.motoboyId === r.id ? "selected" : ""}>${r.name}</option>`).join("")}
             </select>
             <button type="button" class="btn btn-whatsapp btn-sm" onclick="sendRiderRoute('${key}')" ${o.motoboyId ? "" : "disabled"}><i data-lucide="send" style="width:14px;height:14px;"></i> Enviar rota</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="openRiderRouteManually('${key}')" ${o.motoboyId ? "" : "disabled"}>Abrir WhatsApp manual</button>
             ${o.motoboyId ? `<button type="button" class="btn btn-outline btn-sm" onclick="advanceOrderStatus('${key}','entrega')">Marcar em entrega</button>` : ""}
           </div>
         </article>`;
       }).join("") : `<div class="logistics-empty"><div style="font-size:1.5rem;margin-bottom:8px;">🛵</div><strong>Nenhum pedido aguardando saída</strong><p style="margin-top:4px;">Quando um pedido de entrega estiver pronto, ele aparecerá nesta fila.</p></div>`;
       riderList.innerHTML = riders.length ? riders.map(r => `<div class="rider-row"><div><strong>${r.name}</strong><div style="font-size:.78rem;color:var(--text-muted);">+${r.phone}</div></div><div style="display:flex;gap:6px;"><a class="btn btn-outline btn-sm" href="https://wa.me/${normalizeWhatsAppPhone(r.phone)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp de ${r.name}">WhatsApp</a><button type="button" class="btn btn-outline btn-sm" onclick="removeMotoboy('${r.id}')" aria-label="Remover ${r.name}">×</button></div></div>`).join("") : `<p style="padding:18px 0;text-align:center;font-size:.82rem;color:var(--text-muted);">Cadastre o primeiro motoboy para começar.</p>`;
       if (window.lucide) lucide.createIcons();
+    }
+
+    function renderDeliveryNeighborhoodMap() {
+      const map = document.getElementById("pdv-delivery-map");
+      if (!map) return;
+      const neighborhoods = Array.isArray(currentStore.deliveryNeighborhoods) ? currentStore.deliveryNeighborhoods : [];
+      const center = escapeHtml(currentStore.storeNeighborhood || "Defina o bairro da loja");
+      const tiles = neighborhoods.slice(0, 8).map(zone => `<button type="button" class="delivery-map-zone" onclick="editDeliveryNeighborhood('${escapeHtml(zone.id)}')">${escapeHtml(zone.name)}<span>${formatBRL(zone.fee)} · editar</span></button>`);
+      const empty = `<div class="delivery-map-zone" style="grid-column:span 4;color:var(--text-muted);">Adicione bairros para montar o mapa ao redor da loja.</div>`;
+      map.innerHTML = `${tiles.slice(0,4).join("") || empty}<div class="delivery-map-center" style="grid-column:span 4;">📍 ${center}<small>Loja · centro</small></div>${tiles.slice(4).join("")}`;
+      if (neighborhoods.length > 8) {
+        map.insertAdjacentHTML("beforeend", neighborhoods.slice(8).map(zone => `<button type="button" class="delivery-map-zone" onclick="editDeliveryNeighborhood('${escapeHtml(zone.id)}')">${escapeHtml(zone.name)}<span>${formatBRL(zone.fee)} · editar</span></button>`).join(""));
+      }
+    }
+
+    async function addDeliveryNeighborhood(event) {
+      event.preventDefault();
+      const name = document.getElementById("delivery-neighborhood-name").value.trim();
+      const fee = Number(document.getElementById("delivery-neighborhood-fee").value);
+      if (!name || !Number.isFinite(fee) || fee < 0) { showToast("Informe o bairro e uma taxa válida.", "warning"); return; }
+      const zones = currentStore.deliveryNeighborhoods || [];
+      if (zones.some(zone => normalizeCategoryKey(zone.name) === normalizeCategoryKey(name))) { showToast("Esse bairro já está cadastrado.", "warning"); return; }
+      currentStore.deliveryNeighborhoods = [...zones, { id: `neighborhood-${Date.now()}`, name, fee }];
+      await persistStoreData(); event.target.reset(); renderPdvLogistics(); renderCartDrawer();
+      showToast(`Taxa de ${name} salva.`, "success");
+    }
+
+    async function editDeliveryNeighborhood(id) {
+      const zone = (currentStore.deliveryNeighborhoods || []).find(item => item.id === id);
+      if (!zone) return;
+      const value = prompt(`Taxa de entrega para ${zone.name} (R$):`, String(zone.fee).replace(".", ","));
+      if (value === null) return;
+      const fee = Number(value.replace(",", "."));
+      if (!Number.isFinite(fee) || fee < 0) { showToast("Informe uma taxa válida.", "warning"); return; }
+      zone.fee = fee; await persistStoreData(); renderPdvLogistics(); renderCartDrawer();
+      showToast(`Taxa de ${zone.name} atualizada.`, "success");
+    }
+
+    async function removeDeliveryNeighborhood(id) {
+      currentStore.deliveryNeighborhoods = (currentStore.deliveryNeighborhoods || []).filter(zone => zone.id !== id);
+      await persistStoreData(); renderPdvLogistics(); renderCartDrawer();
     }
 
     async function addDeliveryZone(event) {
@@ -2261,24 +2452,6 @@
       const distanceLine = distance ? `\nEstimativa de distância: ${distance} km` : "";
       const message = `Olá ${rider.name}! O pedido ${order.id} está pronto para entrega.\n\nCliente: ${order.customerName}\nEndereço: ${order.address}${distanceLine}\nPedido: ${items}\n\nRota: ${route}`;
       await dispatchWhatsAppMessage(rider.phone, message);
-    }
-
-    function openRiderRouteManually(key) {
-      const order = currentOrders.find(o => (o.firestoreId || o.id) === key);
-      if (!order) return;
-      const selectedRiderId = document.getElementById(`courier-${key}`)?.value || order.motoboyId;
-      const rider = (currentStore.motoboys || []).find(r => r.id === selectedRiderId) || (order.motoboyPhone ? { name: order.motoboyName, phone: order.motoboyPhone } : null);
-      if (!rider) { showToast("Escolha um motoboy antes de abrir o WhatsApp.", "warning"); return; }
-      if (!order.address || order.address === "Retirada no Balcão") { showToast("Este pedido não tem endereço de entrega.", "warning"); return; }
-      const origin = `${currentStore.address || ""}${currentStore.storeCep ? `, CEP ${formatCep(currentStore.storeCep)}` : ""}`;
-      const route = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(order.address)}&travelmode=driving`;
-      const items = (order.items || []).map(i => `${i.qty}× ${i.name}`).join(", ");
-      const distance = order.deliveryDistanceKm || order.deliveryRadiusKm;
-      const distanceLine = distance ? `\nEstimativa de distância: ${distance} km` : "";
-      const message = `Olá ${rider.name}! O pedido ${order.id} está pronto para entrega.\n\nCliente: ${order.customerName}\nEndereço: ${order.address}${distanceLine}\nPedido: ${items}\n\nRota: ${route}`;
-      const phone = normalizeWhatsAppPhone(rider.phone);
-      if (!phone) { showToast("O motoboy não tem um telefone válido cadastrado.", "warning"); return; }
-      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
     }
 
     const getPublicStoreUrl = (slug = currentSlug, vitrine = false) => {
@@ -2343,6 +2516,7 @@
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                 ${btn}
+                <button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;border-color:#FECACA;" onclick="deleteOrder('${key}')">Apagar pedido</button>
                 ${["failed", "accepted"].includes(o.whatsappStatusNotificationState) ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendOrderStatusNotification('${key}')">Reenviar aviso WhatsApp</button>` : ""}
               </div>
             </div>
@@ -2351,10 +2525,28 @@
       if (window.lucide) lucide.createIcons();
     }
 
+    async function deleteOrder(key) {
+      const order = currentOrders.find(item => (item.firestoreId || item.id) === key);
+      if (!order) return;
+      if (!confirm(`Apagar permanentemente o pedido ${order.id} de ${order.customerName || "Cliente"}?`)) return;
+      const base = String(currentStore.whatsapp?.apiUrl || "").trim().replace(/\/+$/, "");
+      if (!base || !currentUser) { showToast("Não foi possível autenticar no serviço Railway.", "error"); return; }
+      try {
+        const token = await currentUser.getIdToken();
+        const response = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/orders/${encodeURIComponent(order.firestoreId || order.id)}`, {
+          method: "DELETE",
+          headers: { "Authorization": `Bearer ${token}` }
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Falha ao apagar o pedido.");
+        showToast(`Pedido ${order.id} apagado.`, "success");
+      } catch (error) { showToast(error.message, "error"); }
+    }
+
     function formatTemplateMessage(tpl, o) {
       const itemsText = (o.items || []).map(i => `${i.qty}x ${i.name}${i.optionsText ? ` (${i.optionsText})` : ""}`).join(", ");
       return (tpl || "").replace(/\{cliente\}/g, o.customerName).replace(/\{pedido\}/g, o.id).replace(/\{itens\}/g, itemsText)
-        .replace(/\{total\}/g, formatBRL(o.total)).replace(/\{endereco\}/g, o.address).replace(/\{tempo\}/g, currentStore.eta);
+        .replace(/\{total\}/g, formatBRL(o.total)).replace(/\{endereco\}/g, o.address).replace(/\{tempo\}/g, currentStore.eta).replace(/\{loja\}/g, currentStore.name);
     }
 
     function orderStatusTemplate(status) {
@@ -2409,12 +2601,17 @@
       const o = currentOrders.find(x => (x.firestoreId || x.id) === key);
       if (!o) return;
       const tpl = orderStatusTemplate(newStatus);
+      const reviewSchedule = newStatus === "entrega" && !o.reviewFollowupState
+        ? { reviewFollowupState: "pending", reviewFollowupDueAt: Date.now() + 60 * 60 * 1000, reviewFollowupRetryAt: 0, reviewFollowupError: "" }
+        : {};
       Object.assign(o, { status: newStatus, whatsappStatusNotification: newStatus, whatsappStatusNotificationState: tpl && o.customerPhone ? "sending" : "not_configured", whatsappStatusNotificationError: "" });
+      Object.assign(o, reviewSchedule);
       if (o.firestoreId) await updateDoc(doc(db, "stores", currentSlug, "orders", o.firestoreId), {
         status: newStatus,
         whatsappStatusNotification: newStatus,
         whatsappStatusNotificationState: o.whatsappStatusNotificationState,
-        whatsappStatusNotificationError: ""
+        whatsappStatusNotificationError: "",
+        ...reviewSchedule
       });
       if (newStatus === "pronto") showToast(`Pedido ${o.id} pronto para expedição.`, "success");
       renderAdminOrders();
@@ -2598,11 +2795,13 @@
       const w = currentStore.whatsapp || {};
       currentStore.whatsapp = { ...w, provider: "railway_bridge" };
       document.getElementById("wa-api-url").value = w.apiUrl || "https://dona-vina-production.up.railway.app";
+      document.getElementById("wa-default-account").value = w.defaultAccount === "secondary" ? "secondary" : "primary";
       document.getElementById("tpl-confirmacao").value = w.tplConfirmacao || "";
       document.getElementById("tpl-preparo").value = w.tplPreparo || "";
       document.getElementById("tpl-pronto").value = w.tplPronto || "Olá {cliente}! Seu pedido {pedido} está pronto para sair. 🍔";
       document.getElementById("tpl-entrega").value = w.tplEntrega || "";
       document.getElementById("tpl-concluido").value = w.tplConcluido || "";
+      document.getElementById("tpl-review").value = w.tplReview || "Olá {cliente}! 😊 Já faz cerca de uma hora que seu pedido {pedido} saiu para entrega. Como foi sua experiência com a {loja}? Se puder, responda com uma nota de 1 a 5. Obrigado!";
       document.getElementById("bot-enabled-toggle").checked = w.botEnabled !== false;
       document.getElementById("bot-msg-welcome").value = w.botWelcome || "";
       document.getElementById("bot-msg-pix").value = w.botPix || "💳 Nossa chave Pix é {pix}. Envie o comprovante por aqui!";
@@ -2615,9 +2814,11 @@
     async function saveWaSettings() {
       currentStore.whatsapp = {
         ...currentStore.whatsapp, provider: "railway_bridge", apiUrl: document.getElementById("wa-api-url").value.trim(),
+        defaultAccount: document.getElementById("wa-default-account").value === "secondary" ? "secondary" : "primary",
         tplConfirmacao: document.getElementById("tpl-confirmacao").value, tplPreparo: document.getElementById("tpl-preparo").value,
         tplPronto: document.getElementById("tpl-pronto").value,
         tplEntrega: document.getElementById("tpl-entrega").value, tplConcluido: document.getElementById("tpl-concluido").value,
+        tplReview: document.getElementById("tpl-review").value.trim(),
         botEnabled: document.getElementById("bot-enabled-toggle").checked, botWelcome: document.getElementById("bot-msg-welcome").value,
         botPix: document.getElementById("bot-msg-pix").value, botHours: document.getElementById("bot-msg-hours").value,
         botAddress: document.getElementById("bot-msg-address").value, botHandoff: document.getElementById("bot-msg-handoff").value,
@@ -2626,9 +2827,14 @@
       await persistStoreData(); showToast("Configurações do WhatsApp salvas!", "success");
     }
     function copyTag(tag) { navigator.clipboard?.writeText(tag); showToast(`Tag ${tag} copiada!`, "success"); }
-    function updateWaConnectionStatus(state) {
+    function updateWaConnectionStatus(state, account = selectedWhatsAppAccount) {
       const el = document.getElementById("wa-connection-status");
       if (!el) return;
+      account = account === "secondary" ? "secondary" : "primary";
+      waAccountStates[account] = state || "disconnected";
+      const accountLabel = document.getElementById(`wa-account-${account}-state`);
+      if (accountLabel) accountLabel.textContent = state === "connected" ? "CONECTADO" : state === "connecting" ? "CONECTANDO" : state === "qr" ? "LER QR" : "DESCONECTADO";
+      if (account !== selectedWhatsAppAccount) return;
       const connected = state === "connected";
       el.textContent = connected ? "CONECTADO" : state === "connecting" ? "CONECTANDO" : state === "qr" ? "AGUARDANDO LEITURA" : "DESCONECTADO";
       el.className = `status-tag ${connected ? "status-concluido" : state === "qr" ? "status-preparo" : "status-novo"}`;
@@ -2639,35 +2845,61 @@
         const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
         if (!base) return;
         const token = await currentUser.getIdToken();
-        const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status`, { headers: { "Authorization": `Bearer ${token}` } });
-        const data = await resp.json();
-        if (resp.ok) updateWaConnectionStatus(data.state);
+        for (const account of ["primary", "secondary"]) {
+          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status?account=${account}`, { headers: { "Authorization": `Bearer ${token}` } });
+          const data = await resp.json();
+          if (resp.ok) updateWaConnectionStatus(data.state, account);
+        }
       } catch (e) { /* estado indisponível até o serviço Railway responder */ }
     }
-    async function pollWaBridgeStatus(base, token) {
-      let lastState = null;
-      for (let i = 0; i < 30; i++) {
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        try {
-          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status`, { headers: { "Authorization": `Bearer ${token}` } });
-          const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || "Falha ao consultar conexão.");
-          lastState = data;
-          updateWaConnectionStatus(data.state);
+    async function selectWhatsAppAccount(account) {
+      selectedWhatsAppAccount = account === "secondary" ? "secondary" : "primary";
+      const selector = document.getElementById("wa-session-account");
+      if (selector) selector.value = selectedWhatsAppAccount;
+      updateWaConnectionStatus(waAccountStates[selectedWhatsAppAccount], selectedWhatsAppAccount);
+      const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
+      if (!base || !currentUser) return;
+      try {
+        const token = await currentUser.getIdToken();
+        const response = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status?account=${selectedWhatsAppAccount}`, { headers: { Authorization: `Bearer ${token}` } });
+        const data = await response.json();
+        if (response.ok) {
+          updateWaConnectionStatus(data.state, selectedWhatsAppAccount);
           const box = document.getElementById("wa-qr-box");
-          if (data.state === "connected") { box.innerHTML = "<strong style='color:#15803D;'>WhatsApp conectado com sucesso.</strong>"; return; }
           if (data.qr) {
             box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
             new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
-            return;
+          } else box.innerHTML = data.state === "connected" ? `<strong style="color:#15803D;">Linha ${selectedWhatsAppAccount === "primary" ? "1" : "2"} conectada: ${escapeHtml(data.phone || "WhatsApp")}</strong>` : `<p>${escapeHtml(data.error || "Linha desconectada. Clique em Exibir QR Code para conectar.")}</p>`;
+        }
+      } catch (error) { /* conexão ainda não consultável */ }
+    }
+    async function pollWaBridgeStatus(base, token, account = selectedWhatsAppAccount) {
+      let lastState = null;
+      let shownQr = "";
+      for (let i = 0; i < 60; i++) {
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        try {
+          const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/status?account=${account}`, { headers: { "Authorization": `Bearer ${token}` } });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Falha ao consultar conexão.");
+          lastState = data;
+          updateWaConnectionStatus(data.state, account);
+          const box = document.getElementById("wa-qr-box");
+          if (data.state === "connected") { box.innerHTML = `<strong style='color:#15803D;'>Linha ${account === "primary" ? "1" : "2"} conectada: ${escapeHtml(data.phone || "WhatsApp")}</strong>`; return; }
+          if (data.qr && data.qr !== shownQr) {
+            shownQr = data.qr;
+            box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
+            new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
           }
           if (data.state === "logged_out" || data.state === "error") { box.innerHTML = `<p>${data.error || "Sessão encerrada. Gere um novo QR Code."}</p>`; return; }
         } catch (e) { document.getElementById("wa-qr-box").innerHTML = `<p>${e.message}</p>`; return; }
       }
       const box = document.getElementById("wa-qr-box");
-      box.innerHTML = `<p>${lastState?.error || "O WhatsApp não forneceu um QR Code em 60 segundos. Tente novamente e confira os logs do Railway."}</p>`;
+      if (lastState?.state === "qr" || lastState?.state === "connecting") box.insertAdjacentHTML("beforeend", `<p style="margin-top:10px;color:#64748B;">Ainda aguardando a conexão da Linha ${account === "primary" ? "1" : "2"}. Se o QR expirar, solicite outro.</p>`);
+      else box.innerHTML = `<p>${lastState?.error || "A linha não respondeu dentro do prazo. Confira o serviço Railway e tente novamente."}</p>`;
     }
-    async function connectRailwayWhatsApp() {
+    async function connectRailwayWhatsApp(account = selectedWhatsAppAccount) {
+      account = account === "secondary" ? "secondary" : "primary";
       const base = document.getElementById("wa-api-url").value.trim().replace(/\/+$/, "");
       const box = document.getElementById("wa-qr-box");
       if (!base) { showToast("Informe a URL pública do serviço Railway.", "warning"); return; }
@@ -2675,18 +2907,18 @@
       box.innerHTML = "<p>Iniciando conexão com o WhatsApp…</p>";
       try {
         const token = await currentUser.getIdToken();
-        const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/connect`, { method: "POST", headers: { "Authorization": `Bearer ${token}` } });
+        const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/connect?account=${account}`, { method: "POST", headers: { "Authorization": `Bearer ${token}` } });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Não foi possível iniciar a conexão.");
         if (data.qr) {
           box.innerHTML = '<div id="cloud-qr-target" style="background:#fff;padding:12px;border-radius:12px;"></div><p style="font-size:0.8rem;font-weight:700;color:#15803D;margin-top:8px;">Escaneie em WhatsApp &gt; Aparelhos conectados</p>';
           new QRCode(document.getElementById("cloud-qr-target"), { text: data.qr, width: 190, height: 190 });
         } else box.innerHTML = `<p>${data.state === "connected" ? "WhatsApp conectado." : "Aguardando QR Code do WhatsApp…"}</p>`;
-        updateWaConnectionStatus(data.state);
-        await pollWaBridgeStatus(base, token);
+        updateWaConnectionStatus(data.state, account);
+        await pollWaBridgeStatus(base, token, account);
       } catch (e) { box.textContent = e.message; box.style.color = "#DC2626"; showToast(e.message, "error"); }
     }
-    async function dispatchWhatsAppMessage(phone, message, silent = false) {
+    async function dispatchWhatsAppMessage(phone, message, silent = false, account = null) {
       let digits = String(phone).replace(/\D/g, "");
       if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
       const w = currentStore.whatsapp || {};
@@ -2698,7 +2930,7 @@
           const token = await currentUser.getIdToken();
           const resp = await fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/whatsapp/send`, {
             method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-            body: JSON.stringify({ phone: digits, text: message })
+            body: JSON.stringify({ phone: digits, text: message, account: account === "secondary" || (!account && w.defaultAccount === "secondary") ? "secondary" : "primary" })
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || data.accepted !== true) throw new Error(data.error || "Falha ao enviar mensagem.");
@@ -2735,17 +2967,19 @@
     }
 
     function renderAdminProducts() {
-      document.getElementById("admin-products-list").innerHTML = (currentStore.products || []).map(p => {
-        const cat = (currentStore.categories || []).find(c => c.id === p.categoryId);
-        return `
+      const products = currentStore.products || [];
+      const categories = currentStore.categories || [];
+      const sections = categories.map(category => ({ category, items: products.filter(product => String(product.categoryId) === String(category.id)) })).filter(section => section.items.length);
+      const categorizedIds = new Set(sections.flatMap(section => section.items.map(product => product.id)));
+      const uncategorized = products.filter(product => !categorizedIds.has(product.id));
+      const renderCard = p => `
           <div class="product-card" style="cursor:default;flex-direction:column;">
             <div style="display:flex;justify-content:space-between;gap:12px;">
               <div>
-                <span style="font-size:0.72rem;font-weight:700;color:var(--primary);text-transform:uppercase;">${cat ? cat.name : "Geral"}</span>
-                <div class="product-name">${p.name}</div>
+                <div class="product-name">${escapeHtml(p.name)}</div>
                 <div class="product-price">${formatBRL(p.price)}</div>
               </div>
-              <img src="${p.img || currentStore.logo}" style="width:68px;height:68px;border-radius:10px;object-fit:cover;" />
+              <img src="${escapeHtml(p.img || currentStore.logo)}" alt="${escapeHtml(p.name)}" style="width:68px;height:68px;border-radius:10px;object-fit:cover;" />
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid var(--border);margin-top:6px;">
               <label style="font-size:0.78rem;font-weight:600;"><input type="checkbox" ${p.available ? "checked" : ""} onchange="toggleProductAvail('${p.id}', this.checked)" /> ${p.available ? "Ativo" : "Pausado"}</label>
@@ -2755,7 +2989,7 @@
               </div>
             </div>
           </div>`;
-      }).join("");
+      document.getElementById("admin-products-list").innerHTML = sections.map(({ category, items }) => `<section class="admin-product-category"><h3 style="font-size:1.02rem;font-weight:800;margin:18px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);">${escapeHtml(category.name)} <span style="font-size:.78rem;color:var(--text-muted);font-weight:600;">(${items.length})</span></h3><div class="products-grid">${items.map(renderCard).join("")}</div></section>`).join("") + (uncategorized.length ? `<section class="admin-product-category"><h3 style="font-size:1.02rem;font-weight:800;margin:18px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--border);">Sem categoria (${uncategorized.length})</h3><div class="products-grid">${uncategorized.map(renderCard).join("")}</div></section>` : "") || '<p style="text-align:center;padding:28px;color:var(--text-muted);">Nenhum produto cadastrado.</p>';
     }
     async function toggleProductAvail(id, avail) { const p = currentStore.products.find(x => x.id === id); if (p) { p.available = avail; await persistStoreData(); renderAdminProducts(); } }
     async function deleteProduct(id) { if (!confirm("Excluir produto?")) return; currentStore.products = currentStore.products.filter(x => x.id !== id); await persistStoreData(); renderAdminProducts(); }
@@ -2802,10 +3036,57 @@
     }
 
     function renderAdminCategories() {
-      document.getElementById("admin-categories-list").innerHTML = (currentStore.categories || []).map((c, index, categories) => `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--border);border-radius:10px;"><strong>${c.name}</strong><div style="display:flex;align-items:center;gap:6px;"><button type="button" class="btn btn-outline btn-sm" aria-label="Mover ${c.name} para cima" title="Mover para cima" ${index === 0 ? "disabled" : ""} onclick="moveCategory('${c.id}',-1)">↑</button><button type="button" class="btn btn-outline btn-sm" aria-label="Mover ${c.name} para baixo" title="Mover para baixo" ${index === categories.length - 1 ? "disabled" : ""} onclick="moveCategory('${c.id}',1)">↓</button><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" onclick="deleteCategory('${c.id}')">Remover</button></div></div>`).join("");
+      const list = document.getElementById("admin-categories-list");
+      list.innerHTML = (currentStore.categories || []).map(c => `<div class="category-sort-row" data-category-id="${escapeHtml(c.id)}" draggable="true" ondragstart="startCategoryDrag(event)" ondragover="categoryDragOver(event)" ondrop="dropCategory(event)" ondragend="endCategoryDrag()"><button type="button" class="category-drag-handle" aria-label="Arrastar ${escapeHtml(c.name)}. Use Alt e as setas para reordenar pelo teclado." title="Arraste para mudar a posição; Alt + setas também reordena" onpointerdown="startCategoryPointerDrag(event)" onpointermove="moveCategoryPointer(event)" onpointerup="finishCategoryPointerDrag(event)" onpointercancel="finishCategoryPointerDrag(event)" onkeydown="keyboardReorderCategory(event)">⠿</button><strong class="category-sort-name">${escapeHtml(c.name)}</strong><button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;" data-delete-category="${escapeHtml(c.id)}">Remover</button></div>`).join("");
+      list.querySelectorAll("[data-delete-category]").forEach(button => button.addEventListener("click", () => deleteCategory(button.dataset.deleteCategory)));
     }
     async function addCategory(e) { e.preventDefault(); const name = document.getElementById("new-cat-name").value.trim(); if (!name) return; currentStore.categories.push({ id: "cat-" + Date.now(), name }); document.getElementById("new-cat-name").value = ""; await persistStoreData(); renderAdminCategories(); }
-    async function moveCategory(id, direction) { const categories = currentStore.categories || [], index = categories.findIndex(category => category.id === id), target = index + direction; if (index < 0 || target < 0 || target >= categories.length) return; [categories[index], categories[target]] = [categories[target], categories[index]]; currentStore.categories = categories; await persistStoreData(); renderAdminCategories(); }
+    function startCategoryDrag(event) { draggingCategoryId = event.currentTarget.dataset.categoryId; event.dataTransfer.effectAllowed = "move"; event.currentTarget.classList.add("dragging"); }
+    function categoryDragOver(event) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }
+    function dropCategory(event) { event.preventDefault(); void reorderCategory(draggingCategoryId, event.currentTarget.dataset.categoryId); }
+    function endCategoryDrag() { draggingCategoryId = null; document.querySelectorAll(".category-sort-row.dragging").forEach(row => row.classList.remove("dragging")); }
+    async function reorderCategory(fromId, toId) {
+      const categories = [...(currentStore.categories || [])], from = categories.findIndex(category => category.id === fromId), to = categories.findIndex(category => category.id === toId);
+      if (from < 0 || to < 0 || from === to) return;
+      categories.splice(to, 0, categories.splice(from, 1)[0]);
+      currentStore.categories = categories;
+      await persistStoreData();
+      renderAdminCategories();
+    }
+    function startCategoryPointerDrag(event) {
+      if (event.pointerType === "mouse") return;
+      const row = event.currentTarget.closest(".category-sort-row");
+      if (!row) return;
+      event.preventDefault(); row.draggable = false; row.classList.add("dragging");
+      pointerCategoryDrag = { row, pointerId: event.pointerId, container: row.parentElement };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    function moveCategoryPointer(event) {
+      const drag = pointerCategoryDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".category-sort-row");
+      if (!target || target === drag.row || target.parentElement !== drag.container) return;
+      const rect = target.getBoundingClientRect();
+      drag.container.insertBefore(drag.row, event.clientY < rect.top + rect.height / 2 ? target : target.nextSibling);
+    }
+    async function finishCategoryPointerDrag(event) {
+      const drag = pointerCategoryDrag;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      pointerCategoryDrag = null; drag.row.draggable = true; drag.row.classList.remove("dragging");
+      const byId = new Map((currentStore.categories || []).map(category => [String(category.id), category]));
+      const ordered = [...drag.container.querySelectorAll(".category-sort-row")].map(row => byId.get(row.dataset.categoryId)).filter(Boolean);
+      if (ordered.length === byId.size) { currentStore.categories = ordered; await persistStoreData(); renderAdminCategories(); }
+    }
+    function keyboardReorderCategory(event) {
+      if (!event.altKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault();
+      void moveCategory(event.currentTarget.closest(".category-sort-row")?.dataset.categoryId, event.key === "ArrowUp" ? -1 : 1);
+    }
+    async function moveCategory(id, direction) {
+      const categories = currentStore.categories || [], index = categories.findIndex(category => String(category.id) === String(id)), target = index + direction;
+      if (index < 0 || target < 0 || target >= categories.length) return;
+      await reorderCategory(id, categories[target].id);
+    }
     async function deleteCategory(id) { currentStore.categories = currentStore.categories.filter(c => c.id !== id); await persistStoreData(); renderAdminCategories(); }
 
     function renderAdminCoupons() {
@@ -2824,6 +3105,9 @@
       document.getElementById("set-color").value = s.primaryColor;
       document.getElementById("set-address").value = s.address; document.getElementById("set-hours").value = s.hours;
       document.getElementById("set-store-cep").value = formatCep(s.storeCep || "");
+      document.getElementById("set-store-neighborhood").value = s.storeNeighborhood || "";
+      document.getElementById("set-support-phone").value = s.supportPhone || "";
+      document.getElementById("master-support-setting").classList.toggle("hidden", !isMasterUser());
     }
     async function saveStoreSettings(e) {
       e.preventDefault();
@@ -2835,8 +3119,11 @@
       s.eta = document.getElementById("set-eta").value.trim(); s.pickupEta = document.getElementById("set-pickup-eta").value.trim() || "25 min";
       s.primaryColor = document.getElementById("set-color").value;
       s.address = document.getElementById("set-address").value.trim(); s.storeCep = normalizeCep(document.getElementById("set-store-cep").value); s.hours = document.getElementById("set-hours").value.trim();
+      s.storeNeighborhood = document.getElementById("set-store-neighborhood").value.trim();
+      if (isMasterUser()) s.supportPhone = normalizeWhatsAppPhone(document.getElementById("set-support-phone").value);
       await persistStoreData();
       document.getElementById("admin-sidebar-name").textContent = s.name; document.getElementById("admin-sidebar-logo").src = s.logo;
+      syncMasterMenuVisibility();
       showToast("Configurações salvas!", "success");
     }
     function exportBackupJSON() {
@@ -2977,12 +3264,14 @@
       switchView, enterStoreCatalog, openTrackOrdersModal, closeTrackOrdersModal, searchCustomerOrdersByPhone,
       openStoreInfoModal, renderCustomerMenu, selectCustomerCat, openProductModal, closeProductModal, changeModalQty, handleModalOptionChange, recalcModalPrice, confirmAddModalItem,
       openCartDrawer, closeCartDrawer, applyCartCoupon, setCartDeliveryMode, setCustomerPayment, toggleCustPaymentInfo, updateDeliveryQuote, formatCepInput, changeCustomerCartQty, removeCustomerCartItem, advanceCartCheckout, previousCartStep, finalizeCustomerOrder,
-      handleAdminLogin, fillDemoLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
-      advanceOrderStatus, resendOrderStatusNotification, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
+      handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
+      advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
       switchPdvView, addMotoboy, removeMotoboy, addDeliveryZone, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
+      addDeliveryNeighborhood, editDeliveryNeighborhood, removeDeliveryNeighborhood, renderDeliveryNeighborhoodMap,
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
-      deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, copyTag, clearSimChat, sendSimMessage,
+      startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
+      deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, selectWhatsAppAccount, copyTag, clearSimChat, sendSimMessage, lookupCustomerCep, handleCustomerCepInput,
       handleStoreImageUpload, saveStoreSettings, exportBackupJSON, autoSlugifySaas, createSaasTenant, copyTenantLink, toggleTenantStatus, manageTenantAsMaster,
       openEditTenantModal, closeEditTenantModal, saveTenantEdit, deleteSaasTenant,
       openImportMenuModal, closeImportMenuModal, processImportMenuJson
