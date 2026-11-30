@@ -717,7 +717,7 @@
                 <div><label class="form-label">Número *</label><input type="text" id="pdv-addr-number" class="form-input" placeholder="Ex: 420" /></div>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-                <div><label class="form-label">Bairro *</label><input type="text" id="pdv-addr-neighborhood" class="form-input" placeholder="Ex: São Marcos" /></div>
+                <div><label class="form-label" for="pdv-addr-neighborhood">Bairro *</label><input type="text" id="pdv-addr-neighborhood" class="form-input" list="pdv-delivery-neighborhoods" placeholder="Ex: São Marcos" aria-describedby="pdv-fee-hint" oninput="updatePdvDeliveryFee()" /><datalist id="pdv-delivery-neighborhoods"></datalist></div>
                 <div><label class="form-label">Complemento / Apto</label><input type="text" id="pdv-addr-complement" class="form-input" placeholder="Casa 2, Bloco B..." /></div>
               </div>
               <div><label class="form-label">Ponto de Referência</label><input type="text" id="pdv-addr-reference" class="form-input" placeholder="Próximo ao mercado / portão preto..." /></div>
@@ -726,7 +726,7 @@
             <div id="pdv-change-group" class="form-group hidden"><label class="form-label">Troco para quanto? (R$)</label><input type="number" id="pdv-change-for" class="form-input" placeholder="Ex: 100" oninput="renderPdvCart()" /></div>
             <div style="border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:12px 0;margin:12px 0;max-height:220px;overflow-y:auto;" id="pdv-cart-items"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
-              <div><label class="form-label">Taxa Entrega (R$)</label><input type="number" step="0.5" id="pdv-fee" class="form-input" value="6" oninput="renderPdvCart()" /></div>
+              <div><label class="form-label" for="pdv-fee">Taxa Entrega (R$)</label><input type="number" min="0" step="0.01" id="pdv-fee" class="form-input" oninput="renderPdvCart()" /><div id="pdv-fee-hint" aria-live="polite" style="font-size:.75rem;color:var(--text-muted);"></div></div>
               <div><label class="form-label">Desconto (R$)</label><input type="number" step="0.5" id="pdv-discount" class="form-input" value="0" oninput="renderPdvCart()" /></div>
             </div>
             <div style="background:#F8FAFC;padding:12px;border-radius:10px;margin-bottom:14px;">
@@ -1240,7 +1240,23 @@
               <label class="form-label">WhatsApp <input id="order-edit-phone" class="form-input" type="tel" maxlength="25"></label>
               <label class="form-label">Cliente <input id="order-edit-name" class="form-input" maxlength="100" required></label>
             </div>
-            <label id="order-edit-address-label" class="form-label">Endereço de entrega <textarea id="order-edit-address" class="form-input" maxlength="500" rows="2"></textarea></label>
+            <fieldset id="order-edit-address-fields" class="address-box-grid" style="min-width:0;">
+              <legend class="form-label">Endereço de entrega</legend>
+              <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+                <label class="form-label">Rua / Avenida <input id="order-edit-addr-street" class="form-input" maxlength="180"></label>
+                <label class="form-label">Número <input id="order-edit-addr-number" class="form-input" maxlength="20"></label>
+              </div>
+              <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+                <label class="form-label">Bairro <input id="order-edit-addr-neighborhood" class="form-input" maxlength="100"></label>
+                <label class="form-label">CEP <input id="order-edit-addr-cep" class="form-input" inputmode="numeric" maxlength="9"></label>
+              </div>
+              <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+                <label class="form-label">Cidade <input id="order-edit-addr-city" class="form-input" maxlength="100"></label>
+                <label class="form-label">UF <input id="order-edit-addr-state" class="form-input" maxlength="2"></label>
+              </div>
+              <label class="form-label">Complemento / Apto <input id="order-edit-addr-complement" class="form-input" maxlength="100"></label>
+              <label class="form-label">Ponto de referência <input id="order-edit-addr-reference" class="form-input" maxlength="150"></label>
+            </fieldset>
             <label class="form-label">Pagamento <input id="order-edit-payment" class="form-input" maxlength="60" required></label>
             <div id="order-edit-items"></div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;">
@@ -1640,15 +1656,34 @@
       return changed;
     }
 
-    function buildFormattedAddress(prefix) {
-      const cep = document.getElementById(`${prefix}-addr-cep`)?.value || "";
-      const street = (document.getElementById(`${prefix}-addr-street`)?.value || "").trim();
-      const number = (document.getElementById(`${prefix}-addr-number`)?.value || "").trim();
-      const neighborhood = (document.getElementById(`${prefix}-addr-neighborhood`)?.value || "").trim();
-      const complement = (document.getElementById(`${prefix}-addr-complement`)?.value || "").trim();
-      const reference = (document.getElementById(`${prefix}-addr-reference`)?.value || "").trim();
+    const deliveryAddressFields = ["street", "number", "neighborhood", "cep", "city", "state", "complement", "reference"];
+    function readDeliveryAddress(prefix) {
+      return Object.fromEntries(deliveryAddressFields.map(field =>
+        [field, document.getElementById(prefix + "-addr-" + field)?.value.trim() || ""]));
+    }
+
+    function parseDeliveryAddress(address) {
+      const [line, reference = ""] = String(address || "").trim().split(/\s+\|\s*Ref:\s*/i, 2);
+      const notes = line.match(/ \(((?:[^()]|\([^()]*\))*)\)$/);
+      const complement = notes?.[1] || "";
+      const withoutNotes = notes ? line.slice(0, notes.index) : line;
+      const cep = withoutNotes.match(/\s+·\s+CEP\s+(\d{5}-?\d{3})$/i)?.[1] || "";
+      const main = withoutNotes.replace(/\s+·\s+CEP\s+\d{5}-?\d{3}$/i, "");
+      const [streetAndNumber, area = "", city = "", state = ""] = main.split(/\s+-\s+/);
+      const entrance = streetAndNumber.match(/^(.*?),\s*(?:n[º°o.]|n[úu]mero)\s*(.+)$/i)
+        || streetAndNumber.match(/^(.*),\s*((?:\d[^,]*|s\/n))$/i);
+      return {
+        street:entrance?.[1] || streetAndNumber, number:entrance?.[2] || "",
+        neighborhood:area.replace(/^Bairro:\s*/i, "").replace(/,\s*n[º°o.]\s.*$/i, ""),
+        cep, city:!state && /^[A-Z]{2}$/.test(city) ? "" : city, state:state || (/^[A-Z]{2}$/.test(city) ? city : ""),
+        complement, reference
+      };
+    }
+
+    function buildFormattedAddress(prefix, address = readDeliveryAddress(prefix)) {
+      const { street, number, neighborhood, cep, city, state, complement, reference } = address;
       if (!street) return "";
-      const locality = document.getElementById(`${prefix}-addr-cep`)?.dataset.locality || "";
+      const locality = [city, state].filter(Boolean).join(" - ") || document.getElementById(prefix + "-addr-cep")?.dataset.locality || "";
       let line = `${street}${number ? ", nº " + number : ""}${neighborhood ? " - Bairro: " + neighborhood : ""}${locality ? ` - ${locality}` : ""}${normalizeCep(cep).length === 8 ? " · CEP " + formatCep(cep) : ""}`;
       if (complement) line += ` (${complement})`;
       if (reference) line += ` | Ref: ${reference}`;
@@ -2535,7 +2570,12 @@
       document.getElementById("admin-store-toggle").checked = currentStore.isOpen;
       updateStoreStatusText();
       loadWaSettingsIntoUI(); loadStoreSettingsIntoUI();
-      renderAdminOrders(); renderPdvCatalog(); renderPdvCart(); renderPdvLogistics();
+      const neighborhoods = document.getElementById("pdv-delivery-neighborhoods");
+      const names = [...new Set((currentStore.deliveryNeighborhoods || []).map(area => area.name).filter(Boolean))];
+      neighborhoods.replaceChildren(...names.map(name => new Option(name, name)));
+      renderAdminOrders(); renderPdvCatalog(); renderPdvLogistics();
+      if (!document.getElementById("pdv-fee").value) updatePdvDeliveryFee();
+      else renderPdvCart();
       renderAdminProducts(); renderAdminCategories(); renderAdminCoupons();
     }
 
@@ -3382,7 +3422,8 @@
 
     function courierRouteUrl(order, originPoint = null) {
       const point = geographicPoint(order.deliveryPoint?.lat, order.deliveryPoint?.lng);
-      const destination = point ? point.lat + "," + point.lng : order.address;
+      const { street, number, neighborhood } = parseDeliveryAddress(order.address);
+      const destination = point ? point.lat + "," + point.lng : [street, number, neighborhood].filter(Boolean).join(", ");
       // With no origin, Maps uses the device's current position when available.
       return "https://www.google.com/maps/dir/?" + new URLSearchParams({
         api:"1", destination:destination || "", travelmode:"driving",
@@ -3633,11 +3674,15 @@
       orderEditor = { slug:currentSlug, id:order.firestoreId, type:order.type, fingerprint:editableOrderFields(order),
         category:"all", items:structuredClone(order.items || []).map(item => ({ ...item, qty:Number(item.qty) })) };
       document.getElementById("order-edit-title").textContent = "Editar pedido · " + order.id;
-      const values = { name:order.customerName, phone:order.customerPhone === "Balcão" ? "" : order.customerPhone, address:order.address,
+      const values = { name:order.customerName, phone:order.customerPhone === "Balcão" ? "" : order.customerPhone,
         payment:order.payment, change:order.changeFor || 0, fee:order.fee || 0, discount:order.discount || 0 };
       for (const [key, value] of Object.entries(values)) document.getElementById("order-edit-" + key).value = value ?? "";
       const delivery = order.type === "delivery";
-      document.getElementById("order-edit-address-label").classList.toggle("hidden", !delivery);
+      document.getElementById("order-edit-address-fields").hidden = !delivery;
+      const address = parseDeliveryAddress(delivery ? order.address : "");
+      address.cep ||= delivery ? order.deliveryCep || "" : "";
+      orderEditor.address = address;
+      for (const field of deliveryAddressFields) document.getElementById("order-edit-addr-" + field).value = address[field];
       document.getElementById("order-edit-fee").disabled = !delivery;
       document.getElementById("order-edit-search").value = "";
       renderOrderEditCatalog();
@@ -3721,7 +3766,13 @@
       const phone = normalizeWhatsAppPhone(value("phone"));
       const totals = editedOrderTotals();
       const changeFor = normalizeCategoryKey(value("payment")).includes("dinheiro") ? Number(value("change") || 0) : 0;
-      if (!value("name") || !value("payment") || (editor.type === "delivery" && !value("address")) ||
+      const address = readDeliveryAddress("order-edit");
+      const addressChanged = editor.type === "delivery" && deliveryAddressFields.some(field => address[field] !== editor.address[field]);
+      if (addressChanged && (!address.street || !address.number || !address.neighborhood ||
+        (address.cep && !/^\d{5}-?\d{3}$/.test(address.cep)) || (address.state && !/^[a-z]{2}$/i.test(address.state)))) {
+        showToast("Confira rua, número, bairro, CEP e UF do endereço.", "warning"); return;
+      }
+      if (!value("name") || !value("payment") ||
         (value("phone") && !/^55\d{10,11}$/.test(phone)) ||
         Object.values(totals).some(amount => !Number.isFinite(amount) || amount < 0) ||
         totals.discount > totals.subtotal + totals.fee || !Number.isFinite(changeFor) || (changeFor && changeFor < totals.total)) {
@@ -3729,23 +3780,27 @@
       }
       const fields = { customerName:value("name"), customerPhone:phone, payment:value("payment"), changeFor,
         items:structuredClone(editor.items), ...totals };
-      if (editor.type === "delivery") fields.address = value("address");
+      const moved = addressChanged && ["street", "number", "neighborhood", "cep", "city", "state"].some(field =>
+        normalizeCategoryKey(field === "cep" ? normalizeCep(address[field]) : address[field]) !==
+        normalizeCategoryKey(field === "cep" ? normalizeCep(editor.address[field]) : editor.address[field]));
+      if (addressChanged) {
+        address.state = address.state.toUpperCase();
+        Object.assign(fields, { address:buildFormattedAddress("order-edit", address), deliveryCep:formatCep(address.cep) });
+        if (moved) Object.assign(fields, { deliveryPoint:null, deliveryNeighborhood:address.neighborhood, deliveryDistanceKm:0, deliveryRadiusKm:0 });
+      }
       const ref = doc(db, "stores", editor.slug, "orders", editor.id);
       const button = document.getElementById("order-edit-save");
       editor.saving = button.disabled = true;
-      let addressChanged = false;
       let saved = false;
       try {
-        addressChanged = await runTransaction(db, async transaction => {
+        await runTransaction(db, async transaction => {
           const fresh = (await transaction.get(ref)).data();
           if (!fresh) throw new Error("Pedido não encontrado.");
           if (editableOrderFields(fresh) !== editor.fingerprint) throw new Error("O pedido foi editado em outro dispositivo. Feche e reabra para carregar as alterações.");
-          const moved = typeof fields.address === "string" && fields.address !== fresh.address;
-          transaction.update(ref, { ...fields, ...(moved ? { deliveryPoint:null, deliveryCep:"", deliveryNeighborhood:"", deliveryDistanceKm:0, deliveryRadiusKm:0 } : {}), editedAt:Date.now() });
-          return moved;
+          transaction.update(ref, { ...fields, editedAt:Date.now() });
         });
         saved = true;
-        showToast(addressChanged ? "Pedido salvo. A rota passa a usar o novo endereço." : "Pedido salvo.", "success");
+        showToast(moved ? "Pedido salvo. A rota passa a usar o novo endereço." : "Pedido salvo.", "success");
       } catch (err) { showToast(err.message, "error"); }
       finally {
         editor.saving = button.disabled = false;
@@ -3873,18 +3928,39 @@
     }
 
     function autoFillPdvCustomer(val) {
-      const digits = val.replace(/\D/g, "");
-      if (digits.length < 8) return;
-      const past = currentOrders.find(o => (o.customerPhone || "").replace(/\D/g, "").includes(digits));
+      const phone = normalizeWhatsAppPhone(val);
+      if (!/^55\d{10,11}$/.test(phone)) return;
+      const past = currentOrders.find(o => normalizeWhatsAppPhone(o.customerPhone) === phone);
       if (past) {
         if (!document.getElementById("pdv-name").value) document.getElementById("pdv-name").value = past.customerName;
-        if (!document.getElementById("pdv-addr-street").value && past.type === "delivery") document.getElementById("pdv-addr-street").value = past.address;
+        if (past.type === "delivery" && !Object.values(readDeliveryAddress("pdv")).some(Boolean)) {
+          const address = parseDeliveryAddress(past.address);
+          for (const field of deliveryAddressFields) {
+            const input = document.getElementById("pdv-addr-" + field);
+            if (input) input.value = address[field];
+          }
+          updatePdvDeliveryFee();
+        }
       }
     }
     function togglePdvDeliveryFields() {
       const isDel = document.getElementById("pdv-type").value === "delivery";
       document.getElementById("pdv-address-group").classList.toggle("hidden", !isDel);
-      document.getElementById("pdv-fee").value = isDel ? currentStore.deliveryFee : 0; renderPdvCart();
+      updatePdvDeliveryFee();
+    }
+    function updatePdvDeliveryFee() {
+      const delivery = document.getElementById("pdv-type").value === "delivery";
+      const neighborhood = normalizeCategoryKey(document.getElementById("pdv-addr-neighborhood").value);
+      const fees = (currentStore.deliveryNeighborhoods || [])
+        .filter(area => neighborhood && normalizeCategoryKey(area.name) === neighborhood && area.fee != null && area.fee !== "")
+        .map(area => Number(area.fee)).filter(fee => Number.isFinite(fee) && fee >= 0);
+      const feeInput = document.getElementById("pdv-fee");
+      feeInput.disabled = !delivery;
+      const defaultFee = Number(currentStore.deliveryFee) || 0;
+      feeInput.value = !delivery ? 0 : fees.length ? Math.min(...fees) : defaultFee;
+      document.getElementById("pdv-fee-hint").textContent = !delivery || !neighborhood ? "" :
+        fees.length ? "Taxa aplicada da Logística. Você pode ajustar." : "Bairro sem taxa cadastrada. Confira o valor antes de registrar.";
+      renderPdvCart();
     }
     function togglePdvChangeField() { document.getElementById("pdv-change-group").classList.toggle("hidden", document.getElementById("pdv-payment").value !== "Dinheiro"); renderPdvCart(); }
     function clearPdvCart() {
@@ -3894,7 +3970,7 @@
         if (el) el.value = "";
       });
       document.getElementById("pdv-discount").value = "0";
-      renderPdvCart();
+      updatePdvDeliveryFee();
     }
     function renderPdvCart() {
       const box = document.getElementById("pdv-cart-items");
@@ -3925,15 +4001,16 @@
       const name = document.getElementById("pdv-name").value.trim() || "Cliente Balcão";
       const phone = document.getElementById("pdv-phone").value.trim();
       const type = document.getElementById("pdv-type").value;
-      const fullAddr = buildFormattedAddress("pdv");
-      if (type === "delivery" && !fullAddr) {
+      const deliveryAddress = readDeliveryAddress("pdv");
+      if (type === "delivery" && (!deliveryAddress.street || !deliveryAddress.number || !deliveryAddress.neighborhood)) {
         showToast("Preencha o endereço de entrega (Rua, Número e Bairro).", "warning");
         return;
       }
-      const address = type === "delivery" ? fullAddr : "Retirada no Balcão";
+      const address = type === "delivery" ? buildFormattedAddress("pdv", deliveryAddress) : "Retirada no Balcão";
       const payment = document.getElementById("pdv-payment").value;
       const sub = pdvCart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
-      const fee = parseFloat(document.getElementById("pdv-fee").value || 0);
+      const fee = type === "delivery" ? Number(document.getElementById("pdv-fee").value || 0) : 0;
+      if (!Number.isFinite(fee) || fee < 0) { showToast("Informe uma taxa de entrega válida.", "warning"); return; }
       const discount = parseFloat(document.getElementById("pdv-discount").value || 0);
       const total = Math.max(0, sub + fee - discount);
       const order = { id: "PDV-" + Math.floor(1000 + Math.random() * 9000), customerName: name, customerPhone: phone || "Balcão", type, address, payment, items: structuredClone(pdvCart), subtotal: sub, fee, discount, total, status: "preparo", createdAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), createdTimestamp: Date.now() };
@@ -4484,7 +4561,7 @@
       addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
       createCourierInvite, copyCourierInvite, registerCourier, startCourierTracking, stopCourierTracking,
       beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
-      autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
+      autoFillPdvCustomer, togglePdvDeliveryFields, updatePdvDeliveryFee, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
       startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
       deleteCategory, addCoupon, deleteCoupon, saveWaSettings, connectRailwayWhatsApp, disconnectRailwayWhatsApp, selectWhatsAppAccount, copyTag, clearSimChat, sendSimMessage, lookupCustomerCep, handleCustomerCepInput,
