@@ -705,6 +705,7 @@
             <p id="delivery-map-status" aria-live="polite" style="font-size:.82rem;color:var(--text-muted);margin:6px 0;"></p>
             <div class="delivery-map-actions">
               <button id="delivery-draw-btn" type="button" class="btn btn-primary btn-sm" onclick="beginDeliveryDrawing()" disabled>Desenhar área</button>
+              <button id="delivery-locate-btn" type="button" class="btn btn-outline btn-sm" onclick="centerDeliveryMapOnDevice()" disabled>Usar minha localização</button>
               <button id="delivery-pin-btn" type="button" class="btn btn-outline btn-sm" onclick="beginDeliveryDrawing('pin')" disabled>Ajustar ponto da loja</button>
               <button id="delivery-clear-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="clearDeliveryBoundary()">Redesenhar contorno</button>
               <button id="delivery-undo-btn" type="button" class="btn btn-outline btn-sm hidden" onclick="undoDeliveryPoint()">Desfazer ponto</button>
@@ -2441,6 +2442,36 @@
 
     let logisticsMap, areaLayers;
     let mapStoreKey = "", mapCenterKey = "", drawing = null, tileFailure = false, mapRenderVersion = 0;
+    let initialDeliveryLocation, deviceLocationRequest;
+    function locateDeliveryDevice() {
+      if (!navigator.geolocation) return Promise.resolve(null);
+      if (!deviceLocationRequest) {
+        deviceLocationRequest = new Promise(resolve => {
+          // Include time spent waiting for permission so opening Logistics cannot stall.
+          const deadline = setTimeout(() => resolve(null), 7000);
+          navigator.geolocation.getCurrentPosition(({ coords }) => {
+            clearTimeout(deadline);
+            resolve(geographicPoint(coords.latitude, coords.longitude));
+          }, () => {
+            clearTimeout(deadline);
+            resolve(null);
+          }, { enableHighAccuracy:true, timeout:6500, maximumAge:0 });
+        }).catch(() => null).finally(() => { deviceLocationRequest = null; });
+      }
+      return deviceLocationRequest;
+    }
+    async function centerDeliveryMapOnDevice() {
+      if (!logisticsMap || !mapCenterKey || drawing) return;
+      const key = mapStoreKey;
+      const point = await locateDeliveryDevice();
+      if (key !== mapStoreKey || drawing || !document.getElementById("delivery-map-status").offsetParent) return;
+      if (!point) {
+        showToast("Não foi possível obter sua localização. Confira a permissão do navegador ou ajuste o ponto no mapa.", "warning");
+        return;
+      }
+      logisticsMap.setView(point, 16);
+      showToast("Mapa centralizado. Use Ajustar ponto da loja para salvar o endereço correto.", "info");
+    }
     async function renderDeliveryNeighborhoodMap() {
       const container = document.getElementById("pdv-delivery-map");
       const status = document.getElementById("delivery-map-status");
@@ -2451,6 +2482,7 @@
       if (key !== mapStoreKey) {
         mapStoreKey = key;
         mapCenterKey = "";
+        initialDeliveryLocation = null;
         drawing = null;
       }
       const hasCep = cep.length === 8;
@@ -2464,8 +2496,17 @@
       const saved = currentStore.deliveryMapPin;
       const savedPoint = saved?.cep === cep ? geographicPoint(saved.lat, saved.lng) : null;
       const centerKey = key + (savedPoint ? ":" + savedPoint.lat + ":" + savedPoint.lng : "");
-      if (centerKey !== mapCenterKey) status.textContent = "Localizando o CEP da loja…";
-      const point = savedPoint || (await locateCep(cep).catch(() => null))?.point;
+      if (centerKey !== mapCenterKey) status.textContent = "Localizando a região da loja…";
+      if (!savedPoint && !initialDeliveryLocation) {
+        const cepLocation = locateCep(cep).catch(() => null);
+        initialDeliveryLocation = locateDeliveryDevice().then(async devicePoint => {
+          if (devicePoint) return { point:devicePoint, source:"device" };
+          const result = await cepLocation;
+          return { point:result?.point, source:"cep" };
+        });
+      }
+      const center = savedPoint ? { point:savedPoint, source:"saved" } : await initialDeliveryLocation;
+      const { point, source } = center;
       if (version !== mapRenderVersion || currentSlug !== slug || !status.offsetParent) return;
       if (!logisticsMap) {
         logisticsMap = leaflet.map(container);
@@ -2480,11 +2521,11 @@
       }
       logisticsMap.invalidateSize({ pan:false });
       if (centerKey !== mapCenterKey) {
-        logisticsMap.setView(point || [-14.24, -51.93], point ? 14 : 4);
+        logisticsMap.setView(point || [-14.24, -51.93], point ? (source === "cep" ? 14 : 16) : 4);
         mapCenterKey = centerKey;
       }
       areaLayers.clearLayers();
-      if (point) leaflet.circleMarker(point, { radius:8, color:"#fff", weight:2, fillColor:"#2563eb", fillOpacity:1, interactive:false }).addTo(areaLayers);
+      if (point) leaflet.circleMarker(point, { radius:8, color:"#fff", weight:2, fillColor:savedPoint ? "#2563eb" : "#64748b", fillOpacity:1, interactive:false }).addTo(areaLayers);
       for (const [index, zone] of (currentStore.deliveryNeighborhoods || []).entries()) {
         if (!(zone.boundary?.length >= 3) || drawing?.index === index) continue;
         const label = document.createElement("span");
@@ -2506,10 +2547,12 @@
         tileFailure ? "Algumas ruas do mapa não carregaram." :
         "Desenhe o contorno de um bairro para definir onde a taxa vale. Em áreas sobrepostas, vale a menor taxa.";
       if (!drawing && !geographicDeliveryEnabled()) status.textContent += " Ao salvar a primeira área, o checkout passa a usar as demarcações do mapa.";
+      if (!drawing && source === "device") status.textContent = "Mapa aberto na localização deste aparelho. Confira o endereço e use Ajustar ponto da loja para salvá-lo. " + status.textContent;
     }
     function updateDeliveryDrawingControls() {
       const ready = !!mapCenterKey && mapCenterKey.startsWith(mapStoreKey);
       document.getElementById("delivery-draw-btn").disabled = !ready || !!drawing;
+      document.getElementById("delivery-locate-btn").disabled = !ready || !!drawing;
       document.getElementById("delivery-pin-btn").disabled = !ready || !!drawing;
       document.getElementById("delivery-cancel-btn").classList.toggle("hidden", !drawing);
       document.getElementById("delivery-undo-btn").classList.toggle("hidden", !drawing?.points.length || !!drawing.locked);
@@ -3463,7 +3506,7 @@
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
       switchPdvView, addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
-      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport,
+      beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice,
       autoFillPdvCustomer, togglePdvDeliveryFields, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
       handleProductImageUpload, addEditorOptionGroup, renderEditorGroups, saveProductFromEditor, toggleProductAvail, deleteProduct, addCategory, moveCategory,
       startCategoryDrag, categoryDragOver, dropCategory, endCategoryDrag, startCategoryPointerDrag, moveCategoryPointer, finishCategoryPointerDrag, keyboardReorderCategory,
