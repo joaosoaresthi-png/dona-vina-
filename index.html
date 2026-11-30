@@ -141,22 +141,22 @@
     .pdv-switcher button { padding: 9px 14px; border-radius: 9px; color: #526176; font-size: 0.84rem; font-weight: 750; }
     .pdv-switcher button.active { background: #fff; color: #0F172A; box-shadow: 0 2px 8px rgba(15,23,42,0.09); }
     .logistics-layout { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(280px,0.8fr); gap: 18px; align-items: start; }
-    .logistics-map-frame { position:relative;overflow:hidden;border:1px solid #d9e0df;border-radius:16px;background:#e6ecea; }
+    .logistics-map-frame { position:relative;overflow:hidden;border:1px solid #c9cdce;border-radius:16px;background:#d7dbdc; }
     .logistics-map-frame .delivery-neighborhood-map { border:0;border-radius:0; }
-    .logistics-basemap { background:#e6ecea; }
-    .logistics-basemap .leaflet-tile-pane { filter:saturate(.23) contrast(.88) brightness(1.06); }
-    .logistics-basemap .leaflet-bar { overflow:hidden;border:1px solid #d9e0df;border-radius:10px;box-shadow:0 3px 14px #17252218; }
-    .logistics-basemap .leaflet-bar a { color:#23352f; }
-    .logistics-basemap .leaflet-tooltip.map-point-label { border:1px solid #d9e0df;border-radius:8px;background:#fff;color:#182823;font-weight:700;box-shadow:0 3px 12px #18282320; }
-    .fleet-bike-icon { display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#1b342d;box-shadow:0 2px 10px #17252250;font-size:18px; }
+    .logistics-basemap { background:#d7dbdc; }
+    .logistics-basemap .leaflet-tile-pane { filter:grayscale(1) brightness(.675) contrast(2.68) sepia(.07) hue-rotate(142deg); }
+    .logistics-basemap .leaflet-bar { overflow:hidden;border:1px solid #c9cdce;border-radius:10px;box-shadow:0 3px 14px #11111118; }
+    .logistics-basemap .leaflet-bar a { color:#111;background:#f7f7f7; }
+    .logistics-basemap .leaflet-tooltip.map-point-label { border:1px solid #c9cdce;border-radius:8px;background:#f7f7f7;color:#111;font-weight:700;box-shadow:0 3px 12px #11111120; }
+    .fleet-bike-icon { display:grid;place-items:center;border:2px solid #f7f7f7;border-radius:50%;background:#111;box-shadow:0 2px 10px #11111150;font-size:18px; }
     .fleet-bike-icon span { display:block;filter:grayscale(1) brightness(2.1); }
-    .fleet-bike-icon.is-selected { outline:3px solid #eeaa67;background:#192622; }
-    .fleet-map-detail { position:absolute;z-index:2;left:12px;bottom:26px;max-width:calc(100% - 24px);width:260px;padding:11px 13px;border:1px solid #d9e0df;border-radius:12px;background:#fff;box-shadow:0 4px 20px #23352f20;font-size:.8rem; }
+    .fleet-bike-icon.is-selected { outline:2px solid #111;outline-offset:2px; }
+    .fleet-map-detail { position:absolute;z-index:2;left:12px;bottom:26px;max-width:calc(100% - 24px);width:260px;padding:11px 13px;border:1px solid #c9cdce;border-radius:12px;background:#f7f7f7;color:#111;box-shadow:0 4px 20px #11111120;font-size:.8rem; }
     .fleet-map-detail strong { display:block;font-size:.88rem; }
-    .fleet-map-detail p { margin:3px 0;color:#455951; }
-    .fleet-map-detail a { display:inline-block;margin-top:4px;color:#174b3e;font-weight:700; }
-    .fleet-map-detail small { display:block;color:#536760; }
-    .fleet-rider-button { flex:1;min-width:0;text-align:left;color:#183a30;font-weight:750; }
+    .fleet-map-detail p { margin:3px 0;color:#333; }
+    .fleet-map-detail a { display:inline-block;margin-top:4px;color:#111;font-weight:700;text-decoration:underline; }
+    .fleet-map-detail small { display:block;color:#505456; }
+    .fleet-rider-button { flex:1;min-width:0;text-align:left;color:#181818;font-weight:750; }
     .fleet-rider-button[aria-pressed="true"] { text-decoration:underline;text-underline-offset:3px; }
     .dispatch-order { border: 1px solid #DCE4EE; border-left: 4px solid #128C7E; border-radius: 14px; padding: 15px; background: #fff; display: grid; gap: 12px; }
     .dispatch-order + .dispatch-order { margin-top: 10px; }
@@ -2560,8 +2560,8 @@
       detail.classList.remove("hidden");
       const destination = geographicPoint(run?.deliveryPoint?.lat, run?.deliveryPoint?.lng);
       if (destination) {
-        window.L.polyline([from, destination], { color:"#273b34", weight:2.5, dashArray:"5 7", interactive:false }).addTo(fleetDestinationLayer);
-        window.L.circleMarker(destination, { color:"#fff", weight:2, radius:7, fillColor:"#a85327", fillOpacity:1 })
+        window.L.polyline([from, destination], { color:"#111", weight:2.5, dashArray:"5 7", interactive:false }).addTo(fleetDestinationLayer);
+        window.L.circleMarker(destination, { color:"#111", weight:3, radius:5, fillColor:"#f7f7f7", fillOpacity:1 })
           .bindTooltip("Destino", { direction:"right", permanent:true, className:"map-point-label" }).addTo(fleetDestinationLayer);
         const hint = document.createElement("small");
         hint.textContent = "Linha pontilhada: ligação direta ao destino.";
@@ -2624,7 +2624,7 @@
         fleetLayers.clearLayers();
         fleetMarkers.clear();
         if (fleetStore !== slug) selectedFleetRider = null;
-        if (storePoint) leaflet.circleMarker(storePoint, { color:"#fff", weight:2, radius:6, fillColor:"#456e5c", fillOpacity:1 })
+        if (storePoint) leaflet.circleMarker(storePoint, { color:"#f7f7f7", weight:2, radius:6, fillColor:"#35383a", fillOpacity:1 })
           .bindTooltip("Loja", { className:"map-point-label" }).addTo(fleetLayers);
         const icon = leaflet.divIcon({ html:'<span aria-hidden="true">🛵</span>', className:"fleet-bike-icon", iconSize:[34,34], iconAnchor:[17,17] });
         const list = document.getElementById("fleet-riders");
@@ -3081,19 +3081,19 @@
         mapCenterKey = centerKey;
       }
       areaLayers.clearLayers();
-      if (point) leaflet.circleMarker(point, { radius:7, color:"#fff", weight:2, fillColor:savedPoint ? "#1b342d" : "#64748b", fillOpacity:1, interactive:false }).addTo(areaLayers);
+      if (point) leaflet.circleMarker(point, { radius:7, color:"#f7f7f7", weight:2, fillColor:savedPoint ? "#111" : "#6f7678", fillOpacity:1, interactive:false }).addTo(areaLayers);
       for (const [index, zone] of (currentStore.deliveryNeighborhoods || []).entries()) {
         if (!(zone.boundary?.length >= 3) || drawing?.index === index) continue;
         const label = document.createElement("span");
         label.textContent = zone.name + " · " + formatBRL(zone.fee);
-        leaflet.polygon(zone.boundary, { color:"#25483d", weight:2.5, fillColor:"#8fbb9f", fillOpacity:.30, interactive:!drawing })
+        leaflet.polygon(zone.boundary, { color:"#111", weight:2.5, fillColor:"#4f5456", fillOpacity:.12, interactive:!drawing })
           .bindTooltip(label, { className:"map-point-label", sticky:true }).on("click", () => beginDeliveryDrawing(index)).addTo(areaLayers);
       }
       if (drawing?.points.length) {
         const points = drawing.points;
-        if (points.length >= 3) leaflet.polygon(points, { color:"#98582a", fillColor:"#e8ae75", fillOpacity:.24, dashArray:"6 4", interactive:false }).addTo(areaLayers);
-        else leaflet.polyline(points, { color:"#98582a", dashArray:"6 4", interactive:false }).addTo(areaLayers);
-        for (const vertex of points) leaflet.circleMarker(vertex, { radius:4, color:"#fff", weight:1.5, fillColor:"#98582a", fillOpacity:1, interactive:false }).addTo(areaLayers);
+        if (points.length >= 3) leaflet.polygon(points, { color:"#242728", fillColor:"#f7f7f7", fillOpacity:.30, dashArray:"6 4", interactive:false }).addTo(areaLayers);
+        else leaflet.polyline(points, { color:"#242728", dashArray:"6 4", interactive:false }).addTo(areaLayers);
+        for (const vertex of points) leaflet.circleMarker(vertex, { radius:4, color:"#f7f7f7", weight:1.5, fillColor:"#111", fillOpacity:1, interactive:false }).addTo(areaLayers);
       }
       updateDeliveryDrawingControls();
       status.textContent = drawing?.mode === "pin" ? "Clique no imóvel no mapa ou cole as coordenadas para salvar o ponto da loja." :
