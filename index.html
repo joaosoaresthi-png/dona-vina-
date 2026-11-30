@@ -145,12 +145,15 @@
     .logistics-map-frame .delivery-neighborhood-map { border:0;border-radius:0; }
     .logistics-basemap { background:#d7dbdc; }
     .logistics-basemap .leaflet-tile-pane { filter:grayscale(1) brightness(.675) contrast(2.68) sepia(.07) hue-rotate(142deg); }
+    .logistics-basemap.is-regional { background:#e9edf2; }
+    .logistics-basemap.is-regional .leaflet-tile-pane { filter:grayscale(.40) sepia(.13) hue-rotate(161deg) saturate(1.15) contrast(.86) brightness(1.12); }
     .logistics-basemap .leaflet-bar { overflow:hidden;border:1px solid #c9cdce;border-radius:10px;box-shadow:0 3px 14px #11111118; }
     .logistics-basemap .leaflet-bar a { color:#111;background:#f7f7f7; }
     .logistics-basemap .leaflet-tooltip.map-point-label { border:1px solid #c9cdce;border-radius:8px;background:#f7f7f7;color:#111;font-weight:700;box-shadow:0 3px 12px #11111120; }
     .fleet-bike-icon { display:grid;place-items:center;border:2px solid #f7f7f7;border-radius:50%;background:#111;box-shadow:0 2px 10px #11111150;font-size:18px; }
     .fleet-bike-icon span { display:block;filter:grayscale(1) brightness(2.1); }
     .fleet-bike-icon.is-selected { outline:2px solid #111;outline-offset:2px; }
+    .fleet-bike-icon.is-stale { opacity:.55; }
     .fleet-map-detail { position:absolute;z-index:2;left:12px;bottom:26px;max-width:calc(100% - 24px);width:260px;padding:11px 13px;border:1px solid #c9cdce;border-radius:12px;background:#f7f7f7;color:#111;box-shadow:0 4px 20px #11111120;font-size:.8rem; }
     .fleet-map-detail strong { display:block;font-size:.88rem; }
     .fleet-map-detail p { margin:3px 0;color:#333; }
@@ -1201,6 +1204,49 @@
     </div>
   </div>
 
+  <div id="order-dispatch-modal" class="modal-backdrop hidden">
+    <form class="modal-box" role="dialog" aria-modal="true" aria-labelledby="order-dispatch-title" style="max-width:440px;" onsubmit="confirmOrderDispatch(event)">
+      <div class="modal-header"><h3 id="order-dispatch-title">Pedido pronto</h3></div>
+      <div class="modal-body">
+        <label for="order-dispatch-rider" class="form-label">Motoboy da entrega</label>
+        <select id="order-dispatch-rider" class="form-select" required></select>
+        <p style="margin-top:8px;font-size:.8rem;color:var(--text-muted);">O motoboy recebe o aviso e o link das corridas pelo WhatsApp.</p>
+      </div>
+      <div class="modal-footer" style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="closeOrderDispatch()">Cancelar</button>
+        <button id="order-dispatch-later" type="button" class="btn btn-outline btn-sm" onclick="confirmOrderDispatch()">Só marcar pronto</button>
+        <button id="order-dispatch-submit" type="submit" class="btn btn-primary btn-sm">Atribuir e avisar</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="order-edit-modal" class="modal-backdrop hidden">
+    <form class="modal-box" role="dialog" aria-modal="true" aria-labelledby="order-edit-title" onsubmit="saveEditedOrder(event)">
+      <div class="modal-header"><h3 id="order-edit-title">Editar pedido</h3>
+        <button type="button" class="modal-close" aria-label="Fechar editor" onclick="closeOrderEditor()"><i data-lucide="x" style="width:20px;"></i></button>
+      </div>
+      <div class="modal-body" style="display:grid;gap:10px;">
+        <label class="form-label">Cliente <input id="order-edit-name" class="form-input" maxlength="100" required></label>
+        <label class="form-label">WhatsApp <input id="order-edit-phone" class="form-input" type="tel" maxlength="25"></label>
+        <label id="order-edit-address-label" class="form-label">Endereço de entrega <textarea id="order-edit-address" class="form-input" maxlength="500" rows="2"></textarea></label>
+        <label class="form-label">Pagamento <input id="order-edit-payment" class="form-input" maxlength="60" required></label>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;">
+          <label class="form-label">Taxa (R$) <input id="order-edit-fee" class="form-input" type="number" min="0" step=".01" oninput="showEditedOrderTotal()"></label>
+          <label class="form-label">Desconto (R$) <input id="order-edit-discount" class="form-input" type="number" min="0" step=".01" oninput="showEditedOrderTotal()"></label>
+          <label class="form-label">Troco para (R$) <input id="order-edit-change" class="form-input" type="number" min="0" step=".01"></label>
+        </div>
+        <div style="display:flex;gap:8px;align-items:end;">
+          <label class="form-label" style="flex:1;">Adicionar item do cardápio <select id="order-edit-product" class="form-select"></select></label>
+          <button id="order-edit-add" type="button" class="btn btn-outline btn-sm" onclick="addOrderEditorProduct()">Adicionar</button>
+        </div>
+        <div id="order-edit-items"></div>
+      </div>
+      <div class="modal-footer" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <strong id="order-edit-total"></strong><button id="order-edit-save" type="submit" class="btn btn-primary">Salvar pedido</button>
+      </div>
+    </form>
+  </div>
+
   <div id="order-detail-modal" class="modal-backdrop hidden" onclick="if(event.target===this) closeOrderDetailModal()">
     <div class="modal-box">
       <div class="modal-header"><h3 id="od-title">Pedido</h3><button type="button" class="modal-close" onclick="closeOrderDetailModal()"><i data-lucide="x" style="width:18px;height:18px;"></i></button></div>
@@ -1942,7 +1988,7 @@
           return `
             <div class="track-order-card">
               <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong style="font-size:0.96rem;">${o.id} • ${o.customerName}</strong>
+                <strong style="font-size:0.96rem;">${escapeHtml(o.id)} • ${escapeHtml(o.customerName)}</strong>
                 <span style="font-size:0.76rem;color:var(--text-muted);font-weight:600;">${o.createdAt || ""}</span>
               </div>
               <div class="track-steps">
@@ -1952,13 +1998,13 @@
                 }).join("")}
               </div>
               <div style="font-size:0.8rem;color:#334155;margin-bottom:6px;">
-                <strong>Itens:</strong> ${(o.items || []).map(i => `${i.qty}x ${i.name}${i.optionsText ? ` (${i.optionsText})` : ""}`).join(", ")}
+                <strong>Itens:</strong> ${(o.items || []).map(i => `${escapeHtml(i.qty)}x ${escapeHtml(i.name)}${i.optionsText ? ` (${escapeHtml(i.optionsText)})` : ""}`).join(", ")}
               </div>
               <div style="font-size:0.78rem;color:var(--text-muted);">
-                ${o.type === "delivery" ? "🛵 " + o.address : "🛍️ Retirada no Balcão"}
+                ${o.type === "delivery" ? "🛵 " + escapeHtml(o.address) : "🛍️ Retirada no Balcão"}
               </div>
               <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);font-size:0.84rem;">
-                <span>Pagamento: <strong>${o.payment}</strong>${o.changeFor ? `<small style="display:block;color:var(--text-muted);">Troco para ${formatBRL(o.changeFor)}</small>` : ""}</span>
+                <span>Pagamento: <strong>${escapeHtml(o.payment)}</strong>${o.changeFor ? `<small style="display:block;color:var(--text-muted);">Troco para ${formatBRL(o.changeFor)}</small>` : ""}</span>
                 <strong style="color:var(--success);">${formatBRL(o.total)}</strong>
               </div>
             </div>`;
@@ -2084,7 +2130,13 @@
       recalcModalPrice();
     }
 
-    function closeProductModal() { document.getElementById("product-modal").classList.add("hidden"); }
+    function closeProductModal() {
+      document.getElementById("product-modal").classList.add("hidden");
+      if (modalContext.target === "orderEdit" && orderEditor?.slug === currentSlug) {
+        document.getElementById("order-edit-modal").classList.remove("hidden");
+        document.getElementById("order-edit-add").focus();
+      }
+    }
     function changeModalQty(d) { modalContext.qty = Math.max(1, modalContext.qty + d); document.getElementById("pm-qty").textContent = modalContext.qty; recalcModalPrice(); }
     function getModalSelectedOptions() { return Array.from(document.querySelectorAll("#pm-options-container input:checked")).map(i => ({ name: i.dataset.name, price: parseFloat(i.dataset.price || 0) })); }
     function recalcModalPrice() {
@@ -2106,6 +2158,9 @@
         optionsText: opts.map(o => o.name).join(", "), notes: document.getElementById("pm-notes").value.trim()
       };
       if (modalContext.target === "pdv") { pdvCart.push(entry); renderPdvCart(); showToast("Adicionado ao PDV!", "success"); }
+      else if (modalContext.target === "orderEdit") {
+        if (orderEditor?.slug === currentSlug) { orderEditor.items.push(entry); renderOrderEditorItems(); }
+      }
       else { customerCart.push(entry); updateFloatingCartBar(); showToast("Adicionado à sacola!", "success"); }
       closeProductModal();
     }
@@ -2533,6 +2588,11 @@
       } catch (err) { showToast(err.message, "error"); }
     }
 
+    function useRegionalMapPalette(map) {
+      map.on("load zoomend", () => {
+        map.getContainer().classList.toggle("is-regional", map.getZoom() <= 12);
+      });
+    }
     let fleetMap, fleetLayers, fleetDestinationLayer, fleetTimer, fleetBusy = false, fleetStore = "";
     let selectedFleetRider = null;
     const fleetMarkers = new Map();
@@ -2611,6 +2671,7 @@
         if (!leaflet) throw new Error("O mapa não carregou. Atualize a página.");
         if (!fleetMap) {
           fleetMap = leaflet.map("fleet-map");
+          useRegionalMapPalette(fleetMap);
           leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           }).addTo(fleetMap);
@@ -2635,15 +2696,18 @@
           const point = geographicPoint(rider.point?.lat, rider.point?.lng);
           row.className = "rider-row";
           const note = document.createElement("small");
-          note.textContent = point ? "Atualizado há " + Math.max(0, Math.round((Date.now() - rider.point.updatedAt) / 1000)) + " s" : "Localização indisponível";
+          const age = point ? Math.max(0, Math.round((Date.now() - rider.point.updatedAt) / 1000)) : 0;
+          const live = point && (rider.live ?? (age < 60));
+          note.textContent = !point ? "Localização indisponível" : live ? "Atualizado há " + age + " s" : "Última posição há " + Math.floor(age / 60) + " min";
           row.style.padding = "6px 0";
           if (point) {
-            sharing++;
+            if (live) sharing++;
             points.push(point);
             const label = document.createElement("span");
             label.textContent = rider.name;
             const marker = leaflet.marker(point, { icon, title:rider.name, alt:rider.name })
               .bindTooltip(label, { permanent:true, direction:"top", offset:[0,-18], className:"map-point-label" }).addTo(fleetLayers);
+            marker.getElement()?.classList.toggle("is-stale", !live);
             marker.on("click", () => selectFleetRider(rider.id));
             fleetMarkers.set(rider.id, marker);
             const button = document.createElement("button");
@@ -2657,17 +2721,18 @@
           row.append(note);
           list.append(row);
         }
-        if (fleetStore !== slug || (!fleetMapHasLivePins && sharing)) {
+        if (fleetStore !== slug || (!fleetMapHasLivePins && fleetMarkers.size)) {
           if (points.length > 1) fleetMap.fitBounds(points, { padding:[32,32], maxZoom:16 });
           else if (points.length === 1) fleetMap.setView(points[0], 15);
           else fleetMap.setView([-14.24, -51.93], 4);
           fleetStore = slug;
         }
-        fleetMapHasLivePins = sharing > 0;
+        fleetMapHasLivePins = fleetMarkers.size > 0;
         fleetMap.invalidateSize({ pan:false });
         renderFleetDestination();
         if (focusedRider) [...list.querySelectorAll("[data-fleet-rider]")].find(button => button.dataset.fleetRider === focusedRider)?.focus({ preventScroll:true });
-        status.textContent = sharing ? sharing + " motoboy(s) compartilhando · mapa atualizado a cada 8 s" : "Nenhum motoboy está compartilhando a localização.";
+        status.textContent = sharing ? sharing + " motoboy(s) com posição ao vivo · atualização a cada 8 s" :
+          fleetMarkers.size ? "Mostrando as últimas posições recebidas. O mapa aguarda novas posições." : "Nenhuma posição recente.";
       } catch (err) {
         if (currentUser === user && currentSlug === slug) {
           fleetLayers?.clearLayers();
@@ -2728,6 +2793,7 @@
       clearInterval(courierRunsTimer);
       void refreshCourierRuns();
       courierRunsTimer = setInterval(() => void refreshCourierRuns(), 10000);
+      if (Date.now() < Number(sessionStorage.getItem(courierPage.storageKey + ":tracking") || 0)) startCourierTracking(true);
     }
     async function refreshCourierRuns() {
       if (!courierPage?.token || courierRunsBusy || courierActionBusy || document.hidden) return;
@@ -2807,10 +2873,11 @@
         void refreshCourierRuns();
       }
     }
-    function startCourierTracking() {
+    function startCourierTracking(resume = false) {
       if (!courierPage?.token || courierLocationTimer !== null) return;
       if (!navigator.geolocation) { courierGpsStatus().textContent = "A localização está indisponível neste navegador."; return; }
       ++courierTrackingGeneration;
+      if (!resume) sessionStorage.setItem(courierPage.storageKey + ":tracking", String(Date.now() + 12 * 60 * 60_000));
       courierGpsStatus().textContent = "Aguardando autorização e sinal de localização.";
       document.getElementById("courier-share").classList.add("hidden");
       document.getElementById("courier-stop").classList.remove("hidden");
@@ -2831,7 +2898,7 @@
         courierLocationWrite = courierRequest(courierPage.base, courierPage.slug, "location", { token:courierPage.token,
           body:{ lat:coords.latitude, lng:coords.longitude, accuracy:coords.accuracy } })
           .then(() => {
-            if (generation === courierTrackingGeneration) courierGpsStatus().textContent = "Localização compartilhada com a loja. Mantenha esta página aberta durante a corrida.";
+            if (generation === courierTrackingGeneration) courierGpsStatus().textContent = "Localização compartilhada. Se o celular pausar o GPS, volte a esta página para atualizar sua posição.";
           }).catch(err => {
             if (generation === courierTrackingGeneration) courierGpsStatus().textContent = err.message;
           }).finally(() => { courierLocationWrite = null; });
@@ -2845,6 +2912,7 @@
       }, { enableHighAccuracy:true, maximumAge:8000, timeout:9000 });
     }
     async function stopCourierTracking() {
+      if (courierPage) sessionStorage.removeItem(courierPage.storageKey + ":tracking");
       if (courierLocationTimer === null) return;
       ++courierTrackingGeneration;
       const generation = courierTrackingGeneration;
@@ -2857,7 +2925,13 @@
       if (generation !== courierTrackingGeneration || !courierPage?.token) return;
       await courierRequest(courierPage.base, courierPage.slug, "location", { token:courierPage.token, body:{ stop:true }, keepalive:true }).catch(() => {});
     }
-    window.addEventListener("pagehide", () => { void stopCourierTracking(); });
+    function resumeCourierPage() {
+      if (!courierPage?.token || document.hidden) return;
+      void refreshCourierRuns();
+      publishCourierPosition();
+    }
+    document.addEventListener("visibilitychange", resumeCourierPage);
+    window.addEventListener("pageshow", resumeCourierPage);
 
     function switchAdminTab(tabName) {
       if (tabName === "saas" && !isMasterUser()) {
@@ -3066,6 +3140,7 @@
       const centerKey = key + ":" + (savedPoint ? "pin" : "cep") + (point ? ":" + point.lat + ":" + point.lng : "");
       if (!logisticsMap) {
         logisticsMap = leaflet.map(container);
+        useRegionalMapPalette(logisticsMap);
         leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         }).on("tileerror", () => {
@@ -3268,26 +3343,38 @@
       renderCartDrawer();
     }
 
-    async function saveOrderCourier(key, riderId) {
+    async function saveOrderCourier(key, riderId, markReady = false) {
       const order = currentOrders.find(o => (o.firestoreId || o.id) === key);
-      if (!order) return;
-      const rider = (currentStore.motoboys || []).find(r => r.id === riderId);
-      const fields = rider ? { motoboyId: rider.id, motoboyName: rider.name, motoboyPhone: rider.phone } : { motoboyId: "", motoboyName: "", motoboyPhone: "" };
+      if (!order?.firestoreId) return false;
+      const slug = currentSlug;
       const select = document.getElementById("courier-" + key);
       if (select) select.disabled = true;
       try {
-        if (order.firestoreId) {
-          const ref = doc(db, "stores", currentSlug, "orders", order.firestoreId);
-          await runTransaction(db, async transaction => {
-            const fresh = await transaction.get(ref);
-            if (fresh.data()?.status !== "pronto") throw new Error("Só é possível atribuir um pedido pronto para sair.");
-            transaction.update(ref, fields);
-          });
-        }
-        Object.assign(order, fields);
-        showToast(rider ? `${rider.name} atribuído ao pedido ${order.id}.` : "Motoboy removido do pedido.", "success");
-      } catch (err) { showToast(err.message, "warning"); }
-      finally { renderPdvLogistics(); }
+        const ref = doc(db, "stores", slug, "orders", order.firestoreId);
+        const storeRef = doc(db, "stores", slug);
+        const saved = await runTransaction(db, async transaction => {
+          const fresh = (await transaction.get(ref)).data();
+          const store = (await transaction.get(storeRef)).data();
+          if (!fresh || fresh.type !== "delivery" || fresh.status !== (markReady ? "preparo" : "pronto")) {
+            throw new Error("Este pedido mudou de etapa. Confira a lista antes de atribuir.");
+          }
+          const rider = (store?.motoboys || []).find(item => item.id === riderId);
+          if (riderId && !rider) throw new Error("Motoboy indisponível. Abra a lista novamente.");
+          const fields = { motoboyId:rider?.id || "", motoboyName:rider?.name || "", motoboyPhone:rider?.phone || "" };
+          if (markReady) Object.assign(fields, { status:"pronto", whatsappStatusNotification:"pronto", whatsappStatusNotificationState:"not_configured", whatsappStatusNotificationError:"" });
+          const changed = markReady || (fresh.motoboyId || "") !== fields.motoboyId;
+          if (changed) transaction.update(ref, fields);
+          return { rider, changed, order:{ ...fresh, ...fields } };
+        });
+        if (currentSlug !== slug) return true;
+        Object.assign(order, saved.order);
+        if (saved.rider && saved.changed) {
+          const result = await notifyRiderOfOrder(saved.order, saved.rider, slug, true);
+          showToast(result.ok ? "Motoboy atribuído. Aviso aceito pelo WhatsApp." : "Motoboy atribuído. " + result.error + " Você pode reenviar a rota em Logística.", result.ok ? "success" : "warning");
+        } else showToast(markReady ? "Pedido pronto para expedição." : saved.rider ? "Motoboy já atribuído." : "Motoboy removido do pedido.", "success");
+        return true;
+      } catch (err) { showToast(err.message, "warning"); return false; }
+      finally { if (currentSlug === slug) { renderAdminOrders(); renderPdvLogistics(); } }
     }
 
     function courierRouteUrl(order, originPoint = null) {
@@ -3306,12 +3393,17 @@
       const rider = (currentStore.motoboys || []).find(r => r.id === order.motoboyId);
       if (!rider) { showToast("Escolha um motoboy antes de enviar a rota.", "warning"); return; }
       if (!order.address || order.address === "Retirada no Balcão") { showToast("Este pedido não tem endereço de entrega.", "warning"); return; }
+      await notifyRiderOfOrder(order, rider, currentSlug);
+    }
+    function notifyRiderOfOrder(order, rider, slug, silent = false) {
+      const link = new URL(getPublicStoreUrl(slug));
+      link.searchParams.set("motoboy", "1");
       const route = courierRouteUrl(order);
       const items = (order.items || []).map(i => `${i.qty}× ${i.name}`).join(", ");
       const distance = order.deliveryDistanceKm || order.deliveryRadiusKm;
       const distanceLine = distance ? `\nEstimativa de distância: ${distance} km` : "";
-      const message = `Olá ${rider.name}! O pedido ${order.id} está pronto para entrega.\n\nCliente: ${order.customerName}\nEndereço: ${order.address}${distanceLine}\nPedido: ${items}\n\nRota: ${route}`;
-      await dispatchWhatsAppMessage(rider.phone, message);
+      const message = `Olá ${rider.name}! O pedido ${order.id} foi atribuído a você e está pronto para entrega.\n\nCliente: ${order.customerName}\nEndereço: ${order.address}${distanceLine}\nPedido: ${items}\n\nMinhas corridas: ${link.href}\nRota: ${route}`;
+      return dispatchWhatsAppMessage(rider.phone, message, silent);
     }
 
     const getPublicStoreUrl = (slug = currentSlug, vitrine = false) => {
@@ -3355,26 +3447,29 @@
         const key = o.firestoreId || o.id;
         let btn = "";
         if (o.status === "novo") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'preparo')">Aceitar & Avisar</button>`;
-        else if (o.status === "preparo") btn = `<button type="button" class="btn btn-primary btn-sm" style="background:#128C7E;" onclick="advanceOrderStatus('${key}', 'pronto')">Marcar pronto</button>`;
-        else if (o.status === "pronto" && o.type === "delivery") btn = `<button type="button" class="btn btn-outline btn-sm" onclick="switchAdminTab('logistics')">Designar motoboy</button>`;
+        else if (o.status === "preparo") btn = o.type === "delivery"
+          ? `<button type="button" class="btn btn-primary btn-sm" data-order-dispatch="${escapeHtml(key)}">Pedido pronto</button>`
+          : `<button type="button" class="btn btn-primary btn-sm" style="background:#128C7E;" onclick="advanceOrderStatus('${key}', 'pronto')">Pedido pronto</button>`;
+        else if (o.status === "pronto" && o.type === "delivery") btn = `<button type="button" class="btn btn-outline btn-sm" data-order-dispatch="${escapeHtml(key)}">${o.motoboyId ? "Trocar motoboy" : "Designar motoboy"}</button>`;
         else if (o.status === "pronto") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'concluido')">Concluir retirada</button>`;
         else if (o.status === "entrega") btn = `<button type="button" class="btn btn-whatsapp btn-sm" onclick="advanceOrderStatus('${key}', 'concluido')">Concluir</button>`;
 
         return `
           <div class="order-card">
             <div>
-              <div class="order-card-head"><span class="order-id">${o.id}</span><span class="status-tag status-${o.status}">${labels[o.status] || o.status}</span></div>
-              <div style="margin-top:8px;"><div style="font-weight:700;font-size:0.92rem;">${o.customerName}</div><div style="font-size:0.78rem;color:var(--text-muted);">${o.customerPhone} • ${o.createdAt || ""}</div></div>
+              <div class="order-card-head"><span class="order-id">${escapeHtml(o.id)}</span><div style="display:flex;gap:6px;align-items:center;"><span class="status-tag status-${o.status}">${labels[o.status] || o.status}</span><button type="button" class="btn btn-outline btn-sm" data-order-edit="${escapeHtml(key)}" title="Editar pedido" aria-label="Editar pedido"><i data-lucide="pencil" style="width:15px;height:15px;"></i></button></div></div>
+              <div style="margin-top:8px;"><div style="font-weight:700;font-size:0.92rem;">${escapeHtml(o.customerName)}</div><div style="font-size:0.78rem;color:var(--text-muted);">${escapeHtml(o.customerPhone)} • ${escapeHtml(o.createdAt || "")}</div></div>
             </div>
-            <div class="order-type-strip">${o.type === "delivery" ? "🛵 " + o.address : "🛍️ Retirada"}</div>
-            <div class="order-items-box"><strong>${(o.items || []).length} item(ns):</strong> ${(o.items || []).map(i => `${i.qty}x ${i.name}${i.optionsText ? ` (${i.optionsText})` : ""}`).join(", ")}</div>
-            <div style="font-size:0.86rem;">Total: <strong>${formatBRL(o.total)}</strong> (${o.payment})</div>
+            <div class="order-type-strip">${o.type === "delivery" ? "🛵 " + escapeHtml(o.address) : "🛍️ Retirada"}</div>
+            ${o.motoboyName ? `<small>Motoboy: ${escapeHtml(o.motoboyName)}</small>` : ""}
+            <div class="order-items-box"><strong>${(o.items || []).length} item(ns):</strong> ${(o.items || []).map(i => escapeHtml(`${i.qty}x ${i.name}${i.optionsText ? ` (${i.optionsText})` : ""}`)).join(", ")}</div>
+            <div style="font-size:0.86rem;">Total: <strong>${formatBRL(o.total)}</strong> (${escapeHtml(o.payment)})</div>
             <div class="order-card-actions">
               <div style="display:flex;gap:6px;">
                 <button type="button" class="btn btn-outline btn-sm" onclick="openOrderDetailModal('${key}')">Detalhes</button>
                 <button type="button" class="btn btn-outline btn-sm" onclick="printOrderReceipt('${key}')">Imprimir</button>
               </div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                 ${btn}
                 <button type="button" class="btn btn-outline btn-sm" style="color:#DC2626;border-color:#FECACA;" onclick="deleteOrder('${key}')">Apagar pedido</button>
                 ${!(o.type === "delivery" && o.whatsappStatusNotification === "pronto") && ["failed", "accepted"].includes(o.whatsappStatusNotificationState) ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendOrderStatusNotification('${key}')">Reenviar aviso WhatsApp</button>` : ""}
@@ -3382,6 +3477,8 @@
             </div>
           </div>`;
       }).join("") || '<p style="color:var(--text-muted);font-size:0.9rem;">Nenhum pedido nesta etapa.</p>';
+      for (const button of document.querySelectorAll("#admin-orders-grid [data-order-edit]")) button.addEventListener("click", () => openOrderEditor(button.dataset.orderEdit));
+      for (const button of document.querySelectorAll("#admin-orders-grid [data-order-dispatch]")) button.addEventListener("click", () => openOrderDispatch(button.dataset.orderDispatch));
       if (window.lucide) lucide.createIcons();
     }
 
@@ -3480,15 +3577,175 @@
       if (tpl && o.customerPhone) await sendOrderStatusNotification(o);
     }
 
+    let orderDispatch, orderEditor;
+    function openOrderDispatch(key) {
+      const order = currentOrders.find(item => (item.firestoreId || item.id) === key);
+      if (!order || order.type !== "delivery" || !["preparo", "pronto"].includes(order.status)) return;
+      orderDispatch = { key, slug:currentSlug, ready:order.status === "preparo", busy:false };
+      const field = document.getElementById("order-dispatch-rider");
+      field.replaceChildren(new Option("Selecione um motoboy", ""));
+      for (const rider of currentStore.motoboys || []) field.add(new Option(rider.name, rider.id));
+      field.value = order.motoboyId || "";
+      document.getElementById("order-dispatch-title").textContent = "Pedido pronto · " + order.id;
+      document.getElementById("order-dispatch-later").classList.toggle("hidden", !orderDispatch.ready);
+      document.getElementById("order-dispatch-submit").disabled = field.options.length < 2;
+      document.getElementById("order-dispatch-modal").classList.remove("hidden");
+      field.focus();
+    }
+    function closeOrderDispatch() {
+      if (orderDispatch?.busy) return;
+      orderDispatch = null;
+      document.getElementById("order-dispatch-modal").classList.add("hidden");
+    }
+    async function confirmOrderDispatch(event) {
+      event?.preventDefault();
+      const active = orderDispatch;
+      if (!active || active.slug !== currentSlug || active.busy || (!event && !active.ready)) return;
+      const field = document.getElementById("order-dispatch-rider");
+      const riderId = event ? field.value : "";
+      if (event && !riderId) return;
+      active.busy = true;
+      field.disabled = true;
+      const submit = document.getElementById("order-dispatch-submit");
+      const later = document.getElementById("order-dispatch-later");
+      submit.disabled = later.disabled = true;
+      let saved = false;
+      try { saved = await saveOrderCourier(active.key, riderId, active.ready); }
+      finally {
+        active.busy = false;
+        field.disabled = later.disabled = false;
+        submit.disabled = field.options.length < 2;
+        if (saved && orderDispatch === active) closeOrderDispatch();
+      }
+    }
+
+    function editableOrderFields(order) {
+      return JSON.stringify([order.customerName || "", order.customerPhone || "", order.address || "", order.payment || "",
+        Math.round(Number(order.changeFor || 0) * 100), Math.round(Number(order.fee || 0) * 100), Math.round(Number(order.discount || 0) * 100),
+        (order.items || []).map(item => [item.productId || "", item.name, Number(item.qty), Number(item.unitPrice), item.optionsText || "", item.notes || ""])]);
+    }
+    function openOrderEditor(key) {
+      const order = currentOrders.find(item => (item.firestoreId || item.id) === key);
+      if (!order?.firestoreId) { showToast("Não foi possível localizar a comanda salva.", "warning"); return; }
+      orderEditor = { slug:currentSlug, id:order.firestoreId, type:order.type, fingerprint:editableOrderFields(order),
+        items:structuredClone(order.items || []).map(item => ({ ...item, qty:Number(item.qty) })) };
+      document.getElementById("order-edit-title").textContent = "Editar pedido · " + order.id;
+      const values = { name:order.customerName, phone:order.customerPhone === "Balcão" ? "" : order.customerPhone, address:order.address,
+        payment:order.payment, change:order.changeFor || 0, fee:order.fee || 0, discount:order.discount || 0 };
+      for (const [key, value] of Object.entries(values)) document.getElementById("order-edit-" + key).value = value ?? "";
+      const delivery = order.type === "delivery";
+      document.getElementById("order-edit-address-label").classList.toggle("hidden", !delivery);
+      document.getElementById("order-edit-fee").disabled = !delivery;
+      const catalog = document.getElementById("order-edit-product");
+      catalog.replaceChildren(new Option("Selecione um produto", ""));
+      for (const product of currentStore.products || []) if (product.available !== false) catalog.add(new Option(product.name + " · " + formatBRL(product.price), product.id));
+      document.getElementById("order-edit-add").disabled = catalog.options.length < 2;
+      renderOrderEditorItems();
+      document.getElementById("order-edit-modal").classList.remove("hidden");
+      document.getElementById("order-edit-name").focus();
+    }
+    function closeOrderEditor() {
+      if (orderEditor?.saving) return;
+      orderEditor = null;
+      document.getElementById("order-edit-modal").classList.add("hidden");
+    }
+    function addOrderEditorProduct() {
+      const id = document.getElementById("order-edit-product").value;
+      if (!orderEditor || orderEditor.slug !== currentSlug || orderEditor.saving || !id) return;
+      document.getElementById("order-edit-modal").classList.add("hidden");
+      openProductModal(id, "orderEdit");
+      if (document.getElementById("product-modal").classList.contains("hidden")) document.getElementById("order-edit-modal").classList.remove("hidden");
+    }
+    function renderOrderEditorItems() {
+      const list = document.getElementById("order-edit-items");
+      list.replaceChildren();
+      for (const [index, item] of orderEditor.items.entries()) {
+        const row = document.createElement("div");
+        row.className = "rider-row";
+        row.style.cssText = "flex-wrap:wrap;gap:8px;";
+        const description = document.createElement("div");
+        description.textContent = item.name + " · " + formatBRL(item.unitPrice) + (item.optionsText ? " · " + item.optionsText : "");
+        const qty = document.createElement("input");
+        qty.type = "number"; qty.min = "1"; qty.max = "999"; qty.step = "1"; qty.required = true;
+        qty.value = item.qty; qty.className = "form-input"; qty.style.width = "76px";
+        qty.setAttribute("aria-label", "Quantidade de " + item.name);
+        qty.addEventListener("input", () => { item.qty = qty.valueAsNumber; showEditedOrderTotal(); });
+        const notes = document.createElement("input");
+        notes.className = "form-input"; notes.maxLength = 250;
+        notes.placeholder = "Observação do item"; notes.value = item.notes || "";
+        notes.setAttribute("aria-label", "Observação de " + item.name);
+        notes.addEventListener("input", () => { item.notes = notes.value; });
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.className = "btn btn-outline btn-sm"; remove.textContent = "Remover";
+        remove.addEventListener("click", () => { orderEditor.items.splice(index, 1); renderOrderEditorItems(); });
+        row.append(description, qty, remove, notes);
+        list.append(row);
+      }
+      if (!orderEditor.items.length) list.textContent = "Adicione ao menos um item.";
+      showEditedOrderTotal();
+    }
+    function editedOrderTotals() {
+      const amount = field => Math.round(Number(document.getElementById("order-edit-" + field).value || 0) * 100);
+      const subtotal = orderEditor.items.reduce((sum, item) => sum + Math.round(Number(item.unitPrice) * 100) * Number(item.qty), 0);
+      const fee = orderEditor.type === "delivery" ? amount("fee") : 0;
+      const discount = amount("discount");
+      return { subtotal:subtotal / 100, fee:fee / 100, discount:discount / 100, total:Math.max(0, subtotal + fee - discount) / 100 };
+    }
+    function showEditedOrderTotal() {
+      if (orderEditor) document.getElementById("order-edit-total").textContent = "Total " + formatBRL(editedOrderTotals().total);
+    }
+    async function saveEditedOrder(event) {
+      event.preventDefault();
+      const editor = orderEditor;
+      if (!editor || editor.slug !== currentSlug || editor.saving) return;
+      if (!editor.items.length || editor.items.some(item => !Number.isInteger(item.qty) || item.qty < 1 || item.qty > 999 || !Number.isFinite(Number(item.unitPrice)) || Number(item.unitPrice) < 0)) {
+        showToast("Informe ao menos um item com quantidade válida.", "warning"); return;
+      }
+      const value = key => document.getElementById("order-edit-" + key).value.trim();
+      const phone = normalizeWhatsAppPhone(value("phone"));
+      const totals = editedOrderTotals();
+      const changeFor = normalizeCategoryKey(value("payment")).includes("dinheiro") ? Number(value("change") || 0) : 0;
+      if (!value("name") || !value("payment") || (editor.type === "delivery" && !value("address")) ||
+        (value("phone") && !/^55\d{10,11}$/.test(phone)) ||
+        Object.values(totals).some(amount => !Number.isFinite(amount) || amount < 0) ||
+        totals.discount > totals.subtotal + totals.fee || !Number.isFinite(changeFor) || (changeFor && changeFor < totals.total)) {
+        showToast("Confira o endereço, o WhatsApp, o desconto e o valor para troco.", "warning"); return;
+      }
+      const fields = { customerName:value("name"), customerPhone:phone, payment:value("payment"), changeFor,
+        items:structuredClone(editor.items), ...totals };
+      if (editor.type === "delivery") fields.address = value("address");
+      const ref = doc(db, "stores", editor.slug, "orders", editor.id);
+      const button = document.getElementById("order-edit-save");
+      editor.saving = button.disabled = true;
+      let addressChanged = false;
+      let saved = false;
+      try {
+        addressChanged = await runTransaction(db, async transaction => {
+          const fresh = (await transaction.get(ref)).data();
+          if (!fresh) throw new Error("Pedido não encontrado.");
+          if (editableOrderFields(fresh) !== editor.fingerprint) throw new Error("O pedido foi editado em outro dispositivo. Feche e reabra para carregar as alterações.");
+          const moved = typeof fields.address === "string" && fields.address !== fresh.address;
+          transaction.update(ref, { ...fields, ...(moved ? { deliveryPoint:null, deliveryCep:"", deliveryNeighborhood:"", deliveryDistanceKm:0, deliveryRadiusKm:0 } : {}), editedAt:Date.now() });
+          return moved;
+        });
+        saved = true;
+        showToast(addressChanged ? "Pedido salvo. A rota passa a usar o novo endereço." : "Pedido salvo.", "success");
+      } catch (err) { showToast(err.message, "error"); }
+      finally {
+        editor.saving = button.disabled = false;
+        if (saved && orderEditor === editor) closeOrderEditor();
+      }
+    }
+
     function openOrderDetailModal(key) {
       const o = currentOrders.find(x => (x.firestoreId || x.id) === key);
       if (!o) return;
-      document.getElementById("od-title").textContent = `Pedido ${o.id} • ${o.customerName}`;
+      document.getElementById("od-title").textContent = `Pedido ${escapeHtml(o.id)} • ${escapeHtml(o.customerName)}`;
       document.getElementById("od-body").innerHTML = `
         <div style="font-size:0.86rem;display:flex;flex-direction:column;gap:8px;">
-          <div><strong>Telefone:</strong> ${o.customerPhone}</div><div><strong>Entrega:</strong> ${o.address}</div><div><strong>Pagamento:</strong> ${o.payment}${o.changeFor ? ` · Troco para ${formatBRL(o.changeFor)}` : ""}</div>
+          <div><strong>Telefone:</strong> ${escapeHtml(o.customerPhone)}</div><div><strong>Entrega:</strong> ${escapeHtml(o.address)}</div><div><strong>Pagamento:</strong> ${escapeHtml(o.payment)}${o.changeFor ? ` · Troco para ${formatBRL(o.changeFor)}` : ""}</div>
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);"><strong>Itens:</strong>
-            ${(o.items || []).map(i => `<div>• ${i.qty}x ${i.name} (${formatBRL(i.unitPrice * i.qty)}) ${i.optionsText ? `<br/><small style="color:#64748B;">${i.optionsText}</small>` : ""}${i.notes ? `<br/><small style="color:#B45309;">Obs: ${i.notes}</small>` : ""}</div>`).join("")}
+            ${(o.items || []).map(i => `<div>• ${escapeHtml(i.qty)}x ${escapeHtml(i.name)} (${formatBRL(i.unitPrice * i.qty)}) ${i.optionsText ? `<br/><small style="color:#64748B;">${escapeHtml(i.optionsText)}</small>` : ""}${i.notes ? `<br/><small style="color:#B45309;">Obs: ${escapeHtml(i.notes)}</small>` : ""}</div>`).join("")}
           </div>
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);"><div>Subtotal: ${formatBRL(o.subtotal)} · Taxa de entrega: ${formatBRL(o.fee)}</div><strong>Total: ${formatBRL(o.total)}</strong></div>
         </div>`;
@@ -3503,24 +3760,24 @@
       p.classList.remove("hidden");
       p.innerHTML = `
         <div style="text-align:center;font-weight:bold;font-size:14px;">${currentStore.name}</div>
-        <div style="text-align:center;">Pedido ${o.id} • ${o.createdAt || ""}</div>
+        <div style="text-align:center;">Pedido ${escapeHtml(o.id)} • ${o.createdAt || ""}</div>
         <hr/>
-        <div><strong>Cliente:</strong> ${o.customerName}</div>
-        <div><strong>Tel:</strong> ${o.customerPhone}</div>
+        <div><strong>Cliente:</strong> ${escapeHtml(o.customerName)}</div>
+        <div><strong>Tel:</strong> ${escapeHtml(o.customerPhone)}</div>
         <div><strong>Tipo:</strong> ${o.type === "delivery" ? "ENTREGA" : "RETIRADA"}</div>
-        <div><strong>End:</strong> ${o.address}</div>
+        <div><strong>End:</strong> ${escapeHtml(o.address)}</div>
         <hr/>
         ${(o.items || []).map(i => `
           <div style="margin-bottom:4px;">
-            <div><strong>${i.qty}x ${i.name}</strong> - ${formatBRL(i.unitPrice * i.qty)}</div>
-            ${i.optionsText ? `<div style="font-size:11px;">+ ${i.optionsText}</div>` : ""}
-            ${i.notes ? `<div style="font-size:11px;">Obs: ${i.notes}</div>` : ""}
+            <div><strong>${escapeHtml(i.qty)}x ${escapeHtml(i.name)}</strong> - ${formatBRL(i.unitPrice * i.qty)}</div>
+            ${i.optionsText ? `<div style="font-size:11px;">+ ${escapeHtml(i.optionsText)}</div>` : ""}
+            ${i.notes ? `<div style="font-size:11px;">Obs: ${escapeHtml(i.notes)}</div>` : ""}
           </div>`).join("")}
         <hr/>
         <div>Subtotal: ${formatBRL(o.subtotal)}</div>
         <div>Taxa Entrega: ${formatBRL(o.fee)}</div>
         ${o.discount > 0 ? `<div>Desconto: -${formatBRL(o.discount)}</div>` : ""}
-        <div>Pagamento: ${o.payment}</div>
+        <div>Pagamento: ${escapeHtml(o.payment)}</div>
         ${o.changeFor ? `<div>Troco para: ${formatBRL(o.changeFor)}</div>` : ""}
         <div style="font-weight:bold;font-size:14px;margin-top:4px;">TOTAL: ${formatBRL(o.total)}</div>
       `;
@@ -3824,13 +4081,13 @@
       let digits = String(phone).replace(/\D/g, "");
       if (digits.length === 10 || digits.length === 11) digits = "55" + digits;
       const w = currentStore.whatsapp || {};
+      const slug = currentSlug;
       {
         try {
           if (!currentUser) throw new Error("Sua sessão expirou. Entre novamente.");
           const base = String(w.apiUrl || "").trim().replace(/\/+$/, "");
           if (!base) throw new Error("Informe a URL do serviço Railway.");
           const token = await currentUser.getIdToken();
-          const slug = currentSlug;
           const sendingAccount = w.defaultAccount === "secondary" ? "secondary" : "primary";
           if (!customerNotice && sendingAccount === "secondary") await getWaSession({ base, slug, account:sendingAccount }, "status", token);
           const action = customerNotice ? "customer-notice" : "send";
@@ -4183,6 +4440,7 @@
       openCustomerDeliveryMap, confirmCustomerDeliveryPin,
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
       advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
+      closeOrderDispatch, confirmOrderDispatch, closeOrderEditor, addOrderEditorProduct, showEditedOrderTotal, saveEditedOrder,
       addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
       createCourierInvite, copyCourierInvite, registerCourier, startCourierTracking, stopCourierTracking,
       beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
