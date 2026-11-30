@@ -919,7 +919,6 @@
               <div class="form-group"><label class="form-label">Horário de funcionamento</label><textarea id="bot-msg-hours" class="form-textarea" rows="2" maxlength="500" placeholder="Ex.: todos os dias, das 18h às 23h."></textarea></div>
               <div class="form-group"><label class="form-label">Endereço da loja</label><textarea id="bot-msg-address" class="form-textarea" rows="2" maxlength="500" placeholder="Rua, número, bairro e cidade."></textarea></div>
               <div class="form-group"><label class="form-label">Quando pedir atendimento humano</label><textarea id="bot-msg-handoff" class="form-textarea" rows="2" maxlength="500" placeholder="Avise que a equipe continuará a conversa."></textarea></div>
-              <div class="form-group"><label class="form-label">Resposta quando não entender</label><textarea id="bot-msg-fallback" class="form-textarea" rows="2" maxlength="500" placeholder="Oriente o cliente a escolher uma opção do menu."></textarea></div>
               <button type="button" class="btn btn-dark btn-sm" style="width:100%;" onclick="saveWaSettings()">Salvar configurações do robô</button>
             </div>
             <div class="wa-sim-box">
@@ -1416,8 +1415,7 @@
           botWelcome: "Olá! 👋 Seja bem-vindo! Faça seu pedido pelo nosso cardápio digital:",
           botPix: "💳 Nossa chave Pix é {pix}. Envie o comprovante por aqui!",
           botHours: "Funcionamento: Terça a Domingo das 18:00 às 23:30.",
-          botAddress: "", botHandoff: "Certo! Nossa equipe continuará seu atendimento por aqui. Escreva sua dúvida ou pedido.",
-          botFallback: "Não entendi essa mensagem. Responda 1 para o cardápio, 2 para horário/endereço, 3 para Pix ou 4 para falar com a equipe."
+          botAddress: "", botHandoff: "Certo! Nossa equipe continuará seu atendimento por aqui. Escreva sua dúvida ou pedido."
         }
       };
     }
@@ -4047,7 +4045,6 @@
       document.getElementById("bot-msg-hours").value = w.botHours || "";
       document.getElementById("bot-msg-address").value = w.botAddress || "";
       document.getElementById("bot-msg-handoff").value = w.botHandoff || "Certo! Nossa equipe continuará seu atendimento por aqui. Escreva sua dúvida ou pedido.";
-      document.getElementById("bot-msg-fallback").value = w.botFallback || "Não entendi essa mensagem. Responda 1 para o cardápio, 2 para horário/endereço, 3 para Pix ou 4 para falar com a equipe.";
       void refreshWaBridgeStatus();
     }
     async function saveWaSettings() {
@@ -4060,8 +4057,7 @@
         tplReview: document.getElementById("tpl-review").value.trim(),
         botEnabled: document.getElementById("bot-enabled-toggle").checked, botWelcome: document.getElementById("bot-msg-welcome").value,
         botPix: document.getElementById("bot-msg-pix").value, botHours: document.getElementById("bot-msg-hours").value,
-        botAddress: document.getElementById("bot-msg-address").value, botHandoff: document.getElementById("bot-msg-handoff").value,
-        botFallback: document.getElementById("bot-msg-fallback").value
+        botAddress: document.getElementById("bot-msg-address").value, botHandoff: document.getElementById("bot-msg-handoff").value
       };
       await persistStoreData(); showToast("Configurações do WhatsApp salvas!", "success");
     }
@@ -4235,19 +4231,20 @@
       const box = document.getElementById("wa-sim-messages");
       const add = (message, sender) => { const node = document.createElement("div"); node.className = `wa-msg ${sender}`; node.textContent = message; box.append(node); };
       add(text, "user");
+      box.scrollTop = box.scrollHeight;
       const normalize = (value) => value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
       const low = normalize(text), w = currentStore.whatsapp || {};
-      const has = (...words) => words.some(word => low.includes(word));
+      if (w.botEnabled === false) return;
+      const has = (...words) => new RegExp("\\b(" + words.join("|") + ")\\b").test(low);
       let reply;
-      if (w.botEnabled === false) reply = "Robô desativado.";
-      else if (/^(oi|ola|bom dia|boa tarde|boa noite|ajuda|inicio|comecar)$/.test(low)) reply = `${w.botWelcome || `Olá! Bem-vindo(a) à ${currentStore.name}.`}\n\nResponda:\n1 para ver o cardápio\n2 para horário e endereço\n3 para Pix\n4 para falar com a equipe`;
-      else if (/^(1|1️⃣)$/.test(low) || has("cardapio", "menu", "produtos", "fazer pedido", "pedir", "pedido")) {
+      if (/^(1|1️⃣)$/.test(low) || has("cardapio", "menu", "produtos", "fazer pedido", "pedir", "pedido")) {
         const items = (currentStore.products || []).filter(p => p.available !== false).slice(0, 12).map(p => `• ${p.name} — ${formatBRL(p.price)}`).join("\n");
         reply = `Cardápio de ${currentStore.name}\n\n${items ? `${items}\n\n` : ""}Faça seu pedido: ${window.location.origin}/?loja=${encodeURIComponent(currentSlug)}`;
       } else if (/^(2|2️⃣)$/.test(low) || has("horario", "funcionamento", "endereco", "localizacao", "onde fica")) reply = `Funcionamento: ${w.botHours || currentStore.hours || "Consulte o horário com a equipe."}${w.botAddress || currentStore.address ? `\nEndereço: ${w.botAddress || currentStore.address}` : ""}`;
       else if (/^(3|3️⃣)$/.test(low) || has("pix", "pagamento", "pagar")) reply = currentStore.pixKey ? (w.botPix || "Chave Pix: {pix}").replaceAll("{pix}", currentStore.pixKey) : (w.botPix || "A chave Pix ainda não foi cadastrada.").replace(/[^\n]*\{pix\}[^\n]*/g, "A chave Pix ainda não foi cadastrada.");
       else if (/^(4|4️⃣)$/.test(low) || has("atendente", "equipe", "pessoa", "humano", "falar com alguem")) reply = w.botHandoff || "Certo! Nossa equipe continuará o atendimento por aqui.";
-      else reply = w.botFallback || "Não entendi. Responda 1 para o cardápio, 2 para horário/endereço, 3 para Pix ou 4 para falar com a equipe.";
+      else if (has("oi", "ola", "bom dia", "boa tarde", "boa noite", "ajuda", "inicio", "comecar")) reply = `${w.botWelcome || `Olá! Bem-vindo(a) à ${currentStore.name}.`}\n\nResponda:\n1 para ver o cardápio\n2 para horário e endereço\n3 para Pix\n4 para falar com a equipe`;
+      if (!reply) return;
       setTimeout(() => { add(reply, "bot"); box.scrollTop = box.scrollHeight; }, 250);
     }
 
