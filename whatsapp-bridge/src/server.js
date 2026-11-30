@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
@@ -448,6 +448,198 @@ async function processReviewFollowups() {
     reviewFollowupsRunning = false;
   }
 }
+
+const courierSecret = process.env.COURIER_TOKEN_SECRET || process.env.FIREBASE_SERVICE_ACCOUNT;
+const courierStore = slug => db.collection('stores').doc(slug);
+const courierRecord = (slug, id) => courierStore(slug).collection('courierRegistry').doc(id);
+const liveCourierPositions = new Map();
+const courierPositionKey = (slug, id) => slug + ':' + id;
+setInterval(() => {
+  for (const [key, point] of liveCourierPositions) if (Date.now() - point.updatedAt >= 90_000) liveCourierPositions.delete(key);
+}, 60_000).unref();
+const tokenDigest = value => createHash('sha256').update(value).digest('hex');
+function courierToken(slug, kind, id) {
+  const value = id + '.' + randomBytes(32).toString('hex');
+  const signature = createHmac('sha256', courierSecret).update(slug + ':' + kind + ':' + value).digest('hex');
+  return value + '.' + signature;
+}
+function verifyCourierToken(slug, kind, token) {
+  const parts = /^([a-zA-Z0-9-]{1,80})\.([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(String(token || ''));
+  if (!parts) return null;
+  const expected = createHmac('sha256', courierSecret).update(slug + ':' + kind + ':' + parts[1] + '.' + parts[2]).digest();
+  return timingSafeEqual(expected, Buffer.from(parts[3], 'hex')) ? parts[1] : null;
+}
+function courierError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+function courierHandler(handler) {
+  return async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try { await handler(req, res); } catch (err) {
+      if (!err.status) logger.error({ err, route:req.route?.path }, 'Falha na página de corridas');
+      res.status(err.status || 500).json({ error:err.status ? err.message : 'Erro no serviço de corridas. Tente novamente.' });
+    }
+  };
+}
+function registeredRider(store, id) {
+  return (Array.isArray(store?.motoboys) ? store.motoboys : []).find(item => item.id === id);
+}
+
+app.post('/api/stores/:slug/couriers/invite', authorize, courierHandler(async (req, res) => {
+  const token = courierToken(req.slug, 'invite', 'invite');
+  await courierRecord(req.slug, 'invite-' + tokenDigest(token)).create({ expiresAt:Date.now() + 24 * 60 * 60_000 });
+  res.json({ token });
+}));
+
+app.post('/api/stores/:slug/couriers/register', courierHandler(async (req, res) => {
+  const slug = slugOf(req.params.slug);
+  const { invite } = req.body || {};
+  if (!verifyCourierToken(slug, 'invite', invite)) throw courierError(403, 'Convite inválido. Solicite um novo à loja.');
+  const name = String(req.body?.name || '').trim();
+  const phone = phoneDigits(req.body?.phone);
+  if (!name || name.length > 80 || !phone) throw courierError(400, 'Informe nome e WhatsApp com DDD.');
+  const invitation = courierRecord(slug, 'invite-' + tokenDigest(invite));
+  const storeRef = courierStore(slug);
+  const newRiderId = 'rider-' + randomBytes(12).toString('hex');
+  const result = await db.runTransaction(async tx => {
+    const [inviteSnap, storeSnap] = await tx.getAll(invitation, storeRef);
+    const store = storeSnap.data();
+    if (!inviteSnap.exists || inviteSnap.get('expiresAt') <= Date.now() || !store) {
+      throw courierError(403, 'Convite vencido ou usado. Solicite outro à loja.');
+    }
+    const riders = Array.isArray(store.motoboys) ? store.motoboys : [];
+    const existing = riders.find(rider => phoneDigits(rider.phone) === phone);
+    const rider = { id:existing?.id || newRiderId, name, phone };
+    const registry = courierRecord(slug, rider.id);
+    if (existing && (await tx.get(registry)).get('expiresAt') > Date.now()) {
+      throw courierError(409, 'Este WhatsApp já tem acesso. Peça ao gestor para revogar o acesso antes de cadastrar outro aparelho.');
+    }
+    const token = courierToken(slug, 'session', rider.id);
+    tx.update(storeRef, { motoboys:[...riders.filter(item => item.id !== rider.id), rider] });
+    tx.set(registry, { sessionHash:tokenDigest(token), expiresAt:Date.now() + 90 * 24 * 60 * 60_000 });
+    tx.delete(invitation);
+    return { token };
+  });
+  res.json(result);
+}));
+
+async function courierAccess(req) {
+  const slug = slugOf(req.params.slug);
+  const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const id = verifyCourierToken(slug, 'session', token);
+  if (!id) throw courierError(401, 'Abra um convite válido da loja para entrar.');
+  const sessionRef = courierRecord(slug, id);
+  const storeRef = courierStore(slug);
+  function validate(session, store) {
+    const rider = registeredRider(store, id);
+    if (!rider || session?.sessionHash !== tokenDigest(token) || session.expiresAt <= Date.now()) {
+      throw courierError(401, 'Acesso encerrado. Peça outro convite à loja.');
+    }
+    return rider;
+  }
+  return { slug, id, sessionRef, storeRef, validate };
+}
+
+app.get('/api/stores/:slug/couriers/runs', courierHandler(async (req, res) => {
+  const { id, sessionRef, storeRef, validate } = await courierAccess(req);
+  const [session, snap] = await db.getAll(sessionRef, storeRef);
+  const store = snap.data();
+  const rider = validate(session.data(), store);
+  const orders = await storeRef.collection('orders').where('motoboyId', '==', id).get();
+  const runs = orders.docs.map(doc => ({ ...doc.data(), key:doc.id }))
+    .filter(order => order.type === 'delivery' && (
+      ['pronto', 'entrega'].includes(order.status) ||
+      (order.status === 'concluido' && Date.now() - Number(order.courierCompletedAt || 0) <= 24 * 60 * 60_000)
+    ))
+    .sort((a, b) => Number(b.createdTimestamp || 0) - Number(a.createdTimestamp || 0))
+    .map(order => ({
+      key:order.key, id:order.id, status:order.status, customerName:order.customerName,
+      customerPhone:order.status === 'concluido' ? '' : order.customerPhone, address:order.address,
+      deliveryPoint:order.deliveryPoint, payment:order.payment, total:order.total, changeFor:order.changeFor,
+      items:(Array.isArray(order.items) ? order.items : []).filter(Boolean).map(({name, qty, optionsText, notes}) => ({name, qty, optionsText, notes}))
+    }));
+  res.json({ name:rider.name, storeName:store.name, storePoint:store.deliveryMapPin, storeAddress:store.address, runs });
+}));
+
+app.post('/api/stores/:slug/couriers/location', courierHandler(async (req, res) => {
+  const { slug, id, sessionRef, storeRef, validate } = await courierAccess(req);
+  const { lat, lng, accuracy, stop } = req.body || {};
+  if (stop !== true && (![lat, lng, accuracy].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lng) > 180 ||
+      (!lat && !lng) || accuracy <= 0 || accuracy > 1000)) throw courierError(400, 'Localização sem precisão suficiente.');
+  const [session, store] = await db.getAll(sessionRef, storeRef);
+  validate(session.data(), store.data());
+  const key = courierPositionKey(slug, id);
+  if (stop === true) liveCourierPositions.delete(key);
+  else if (Date.now() - Number(liveCourierPositions.get(key)?.updatedAt || 0) >= 8000) {
+    liveCourierPositions.set(key, { lat, lng, accuracy, updatedAt:Date.now() });
+  }
+  res.json({ ok:true });
+}));
+
+app.get('/api/stores/:slug/couriers/positions', authorize, courierHandler(async (req, res) => {
+  const riders = Array.isArray(req.store.motoboys) ? req.store.motoboys : [];
+  const positions = riders.map(rider => {
+    const point = liveCourierPositions.get(courierPositionKey(req.slug, rider.id));
+    return { id:rider.id, name:rider.name, point:point && Date.now() - point.updatedAt < 90_000 ? point : null };
+  });
+  res.json({ positions });
+}));
+
+app.post('/api/stores/:slug/couriers/:riderId/revoke', authorize, courierHandler(async (req, res) => {
+  const id = req.params.riderId;
+  if (!/^[a-zA-Z0-9-]{1,80}$/.test(id) || !registeredRider(req.store, id)) throw courierError(404, 'Motoboy não encontrado.');
+  await courierRecord(req.slug, id).delete();
+  liveCourierPositions.delete(courierPositionKey(req.slug, id));
+  res.json({ ok:true });
+}));
+
+app.post('/api/stores/:slug/couriers/runs/:orderId/:action', courierHandler(async (req, res) => {
+  const { slug, id, sessionRef, storeRef, validate } = await courierAccess(req);
+  const { orderId, action } = req.params;
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(orderId) || !['depart', 'complete'].includes(action)) throw courierError(400, 'Ação inválida.');
+  const orderRef = storeRef.collection('orders').doc(orderId);
+  const departing = action === 'depart';
+  const status = departing ? 'entrega' : 'concluido';
+  const transition = await db.runTransaction(async tx => {
+    const [session, storeSnap, orderSnap] = await tx.getAll(sessionRef, storeRef, orderRef);
+    const store = storeSnap.data();
+    validate(session.data(), store);
+    const order = orderSnap.data();
+    if (!order || order.type !== 'delivery' || order.motoboyId !== id) throw courierError(404, 'Corrida não encontrada.');
+    if (order.status === status) return null;
+    if (order.status !== (departing ? 'pronto' : 'entrega')) throw courierError(409, 'A corrida mudou de status. Atualize a lista.');
+    const phone = phoneDigits(order.customerPhone);
+    const tracking = { whatsappStatusNotification:status, whatsappStatusNotificationState:phone ? 'sending' : 'not_configured', whatsappStatusNotificationError:'' };
+    const review = departing && !order.reviewFollowupState ? {
+      reviewFollowupState:'pending', reviewFollowupDueAt:Date.now() + 60 * 60_000, reviewFollowupRetryAt:0, reviewFollowupError:''
+    } : {};
+    tx.update(orderRef, { status, ...tracking, ...review, ...(departing ? { courierDepartedAt:Date.now() } : { courierCompletedAt:Date.now() }) });
+    return { store, order, phone };
+  });
+  if (!transition) return res.json({ status, notification:'unchanged' });
+  const { store, order, phone } = transition;
+  if (!phone) return res.json({ status, notification:'not_configured' });
+  let notification = 'accepted', error = '';
+  try {
+    const line = await customerAccount(slug, phone, store.whatsapp?.defaultAccount);
+    const template = departing
+      ? store.whatsapp?.tplEntrega || 'Olá {cliente}! Seu pedido {pedido} saiu para entrega. 🛵'
+      : store.whatsapp?.tplConcluido || 'Olá {cliente}! Seu pedido {pedido} foi concluído. 😊';
+    const result = await send(slug, phone + '@s.whatsapp.net', orderText(template, order, store), line);
+    if (result.deliveryConfirmed === true) notification = 'sent';
+  } catch (err) {
+    notification = 'failed';
+    error = String(err.message || err).slice(0, 180);
+    logger.warn({ err, slug, orderId }, 'Falha no aviso da corrida');
+  }
+  await db.runTransaction(async tx => {
+    const fresh = await tx.get(orderRef);
+    if (fresh.get('whatsappStatusNotification') === status && fresh.get('whatsappStatusNotificationState') === 'sending') {
+      tx.update(orderRef, { whatsappStatusNotificationState:notification, whatsappStatusNotificationError:error });
+    }
+  });
+  res.json({ status, notification });
+}));
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
 app.get('/api/stores/:slug/whatsapp/status', authorize, (req, res) => res.json(stateOf(req.slug, req.query.account)));
