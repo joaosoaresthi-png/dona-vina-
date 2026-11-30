@@ -4,35 +4,33 @@ import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
 import admin from 'firebase-admin';
-import makeWASocket, { Browsers, DisconnectReason, generateMessageIDV2, useMultiFileAuthState } from '@whiskeysockets/baileys';
-import whatsappWeb from 'whatsapp-web.js';
+import makeWASocket, { Browsers, DisconnectReason, fetchLatestBaileysVersion, generateMessageIDV2, useMultiFileAuthState } from '@whiskeysockets/baileys';
 import pino from 'pino';
 
 const PORT = Number(process.env.PORT || 3000);
 const MASTER_EMAIL = (process.env.MASTER_EMAIL || 'joaosoaresthi@gmail.com').toLowerCase();
 const AUTH_DIR = path.resolve(process.env.AUTH_DIR || '/data/auth');
-const WEBJS_AUTH_DIR = path.resolve(process.env.WEBJS_AUTH_DIR || path.join(AUTH_DIR, 'webjs'));
-const WHATSAPP_PROVIDER = (process.env.WHATSAPP_PROVIDER || 'webjs').toLowerCase();
-if (!['baileys', 'webjs'].includes(WHATSAPP_PROVIDER)) throw new Error('WHATSAPP_PROVIDER deve ser baileys ou webjs.');
-const { Client: WebClient, LocalAuth } = whatsappWeb;
 const origins = new Set((process.env.APP_ORIGINS || 'https://dona-vina.vercel.app').split(',').map((v) => v.trim()).filter(Boolean));
 if (!process.env.FIREBASE_SERVICE_ACCOUNT) throw new Error('Configure FIREBASE_SERVICE_ACCOUNT.');
 admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
 const db = admin.firestore();
 const sessions = new Map();
 const seen = new Set();
-const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
+const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(cors({ origin(origin, cb) { if (!origin || origins.has(origin)) return cb(null, true); cb(new Error('Origem não autorizada.')); }, methods: ['GET','POST','OPTIONS'], allowedHeaders: ['Authorization','Content-Type'], maxAge: 600 }));
+app.use(cors({ origin(origin, cb) { if (!origin || origins.has(origin)) return cb(null, true); cb(new Error('Origem não autorizada.')); }, methods: ['GET','POST','DELETE','OPTIONS'], allowedHeaders: ['Authorization','Content-Type'], maxAge: 600 }));
 app.use(express.json({ limit: '100kb' }));
 app.use(rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 
 function slugOf(value) { const slug = String(value || '').toLowerCase(); if (!/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(slug)) { const e = new Error('Slug inválido.'); e.status = 400; throw e; } return slug; }
 // shortcut: pauses live in memory and reset on Railway restart; persist per chat if pauses must survive redeploys.
-function sessionFor(slug) { if (!sessions.has(slug)) sessions.set(slug, { state: 'disconnected', qr: null, phone: null, error: null, socket: null, starting: null, timer: null, generation: 0, automatedMessageIds: new Set(), automatedMessageBodies: new Set(), pendingMessages: new Map(), pausedChats: new Set() }); return sessions.get(slug); }
-function stateOf(slug) { const s = sessionFor(slug); return { store: slug, provider: WHATSAPP_PROVIDER, state: s.state, qr: s.qr, phone: s.phone, error: s.error }; }
+function accountOf(value) { return value === 'secondary' ? 'secondary' : 'primary'; }
+function sessionKey(slug, account) { return `${slug}:${accountOf(account)}`; }
+function sessionFolder(slug, account) { return accountOf(account) === 'secondary' ? path.join(AUTH_DIR, '_secondary', slug) : path.join(AUTH_DIR, slug); }
+function sessionFor(slug, account = 'primary') { const key = sessionKey(slug, account); if (!sessions.has(key)) sessions.set(key, { state: 'disconnected', qr: null, phone: null, error: null, socket: null, starting: null, timer: null, generation: 0, automatedMessageIds: new Set(), pendingMessages: new Map(), pausedChats: new Set() }); return sessions.get(key); }
+function stateOf(slug, account = 'primary') { const s = sessionFor(slug, account); return { store: slug, account: accountOf(account), state: s.state, qr: s.qr, phone: s.phone, error: s.error }; }
 async function authorize(req, res, next) {
   try {
     const token = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
@@ -42,10 +40,19 @@ async function authorize(req, res, next) {
     if (!snap.exists) return res.status(404).json({ error: 'Loja não encontrada.' });
     const email = String(user.email || '').toLowerCase();
     if (email !== MASTER_EMAIL && (!email || email !== String(snap.get('ownerEmail') || '').toLowerCase())) return res.status(403).json({ error: 'Sem acesso a esta loja.' });
-    req.slug = slug; next();
+    req.slug = slug; req.authUser = user; next();
   } catch (e) { res.status(e.status || 401).json({ error: e.status ? e.message : 'Sessão inválida ou expirada.' }); }
 }
 function phoneDigits(value) { let d = String(value || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = '55' + d; return d.startsWith('55') && d.length >= 12 && d.length <= 13 ? d : null; }
+function brazilianCandidates(digits) {
+  if (digits.startsWith('55') && digits.length === 13 && digits[4] === '9') {
+    return [digits, digits.slice(0, 4) + digits.slice(5)];
+  }
+  if (digits.startsWith('55') && digits.length === 12) {
+    return [digits, digits.slice(0, 4) + '9' + digits.slice(4)];
+  }
+  return [digits];
+}
 function isBotTrigger(text) {
   const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
   return /^(1|1️⃣|2|2️⃣|3|3️⃣|4|4️⃣)$/.test(t) ||
@@ -89,16 +96,38 @@ function watchSendFailure(s, messageId, slug) {
 }
 async function resolveRecipientJid(s, jid) {
   if (!jid.endsWith('@s.whatsapp.net')) return jid;
+  const rawDigits = jid.split('@')[0];
+  let resolvedJid = jid;
+
   try {
-    const lid = await s.socket?.signalRepository?.lidMapping?.getLIDForPN(jid);
+    const candidates = brazilianCandidates(rawDigits);
+    const results = await s.socket.onWhatsApp(...candidates);
+    const match = Array.isArray(results) ? results.find((r) => r?.exists && r?.jid) : null;
+    if (!match) {
+      const e = new Error('O número informado não possui conta ativa no WhatsApp.');
+      e.status = 400;
+      throw e;
+    }
+    resolvedJid = match.jid;
+    if (typeof match.lid === 'string' && /@(lid|hosted\.lid)$/.test(match.lid)) {
+      return match.lid;
+    }
+  } catch (err) {
+    if (err.status === 400) throw err;
+    logger.warn({ err, jid }, 'Falha ao consultar onWhatsApp; tentando resolução direta');
+  }
+
+  try {
+    const lid = await s.socket?.signalRepository?.lidMapping?.getLIDForPN(resolvedJid);
     if (typeof lid === 'string' && /@(lid|hosted\.lid)$/.test(lid)) return lid;
   } catch (err) {
-    logger.warn({ err }, 'Could not resolve WhatsApp phone JID to LID; using phone JID');
+    logger.warn({ err, resolvedJid }, 'Não foi possível mapear PN para LID; usando JID telefónico');
   }
-  return jid;
+
+  return resolvedJid;
 }
-async function sendAutomated(slug, s, jid, text) {
-  return send(slug, jid, text);
+async function sendAutomated(slug, account, jid, text) {
+  return send(slug, jid, text, account);
 }
 function botReply(text, store = {}, slug = '') {
   const w = store.whatsapp || {};
@@ -129,83 +158,29 @@ function botReply(text, store = {}, slug = '') {
   if (/\b(oi|ola|bom dia|boa tarde|boa noite|ajuda|inicio|comecar)\b/.test(t) || !t) return greeting();
   return w.botFallback || 'Não entendi essa opção. 😊\n\nResponda 1 para ver o cardápio, 2 para horário/endereço, 3 para Pix ou 4 para falar com a equipe.';
 }
-async function incomingText(slug, { id, jid, text, fromMe = false }) {
-  const seenId = `${slug}:${id}`;
-  if (!id || !jid || fromMe || jid === 'status@broadcast' || jid.endsWith('@g.us') || seen.has(seenId) || !String(text || '').trim()) return;
+async function incoming(slug, account, msg) {
+  const id = msg.key?.id, jid = msg.key?.remoteJid;
+  const seenId = `${slug}:${account}:${id}`;
+  if (!id || !jid || msg.key.fromMe || jid === 'status@broadcast' || jid.endsWith('@g.us') || seen.has(seenId)) return;
   seen.add(seenId); if (seen.size > 2000) seen.delete(seen.values().next().value);
+  const m = msg.message || {}; const text = m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '';
+  if (!text.trim()) return;
   try {
-    const s = sessionFor(slug);
+    const s = sessionFor(slug, account);
     if (s.pausedChats.has(jid)) { if (!isBotTrigger(text)) return; s.pausedChats.delete(jid); }
-    const snap = await db.collection('stores').doc(slug).get(); const store = snap.data() || {}; const reply = botReply(text, store, slug); if (reply) await sendAutomated(slug, s, jid, reply);
+    const snap = await db.collection('stores').doc(slug).get(); const store = snap.data() || {}; const reply = botReply(text, store, slug); if (reply) await sendAutomated(slug, account, jid, reply);
   }
   catch (e) { logger.error({ err: e, slug }, 'Falha ao responder'); }
 }
-async function incoming(slug, msg) {
-  const m = msg.message || {};
-  await incomingText(slug, { id: msg.key?.id, jid: msg.key?.remoteJid, fromMe: msg.key?.fromMe, text: m.conversation || m.extendedTextMessage?.text || m.imageMessage?.caption || m.videoMessage?.caption || '' });
-}
-function authPathFor(slug) { return WHATSAPP_PROVIDER === 'webjs' ? path.join(WEBJS_AUTH_DIR, `session-${slug}`) : path.join(AUTH_DIR, slug); }
-async function start(slug) {
-  const s = sessionFor(slug); if (s.starting) return s.starting; if (['connected', 'connecting', 'qr'].includes(s.state) && s.socket) return s;
+async function start(slug, account = 'primary') {
+  account = accountOf(account);
+  const s = sessionFor(slug, account); if (s.starting) return s.starting; if (s.state === 'connected' && s.socket) return s;
   s.starting = (async () => {
-    const generation = ++s.generation;
+    const folder = sessionFolder(slug, account); await fs.mkdir(folder, { recursive: true });
+    const { state, saveCreds } = await useMultiFileAuthState(folder); const generation = ++s.generation;
+    const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
     s.state = 'connecting'; s.qr = null; s.error = null;
-    if (WHATSAPP_PROVIDER === 'webjs') {
-      await fs.mkdir(WEBJS_AUTH_DIR, { recursive: true });
-      const client = new WebClient({
-        authStrategy: new LocalAuth({ clientId: slug, dataPath: WEBJS_AUTH_DIR }),
-        puppeteer: { headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] }
-      });
-      s.socket = client;
-      client.on('qr', (qr) => { if (s.generation === generation) { s.qr = qr; s.state = 'qr'; } });
-      client.on('authenticated', () => { if (s.generation === generation) { s.qr = null; s.state = 'connecting'; } });
-      client.on('ready', () => {
-        if (s.generation !== generation) return;
-        s.state = 'connected'; s.qr = null; s.error = null;
-        s.phone = String(client.info?.wid?.user || '').replace(/\D/g, '') || null;
-      });
-      client.on('auth_failure', (reason) => {
-        if (s.generation !== generation) return;
-        failPending(s, new Error('A autenticação do WhatsApp falhou. Gere um novo QR Code.'));
-        s.state = 'logged_out'; s.qr = null; s.phone = null;
-        s.error = String(reason || 'Falha na autenticação.').slice(0, 180); s.socket = null;
-        void client.destroy().catch(() => {});
-      });
-      client.on('message', (message) => {
-        void incomingText(slug, { id: message.id?._serialized, jid: message.from, fromMe: message.fromMe, text: message.body });
-      });
-      client.on('message_create', (message) => {
-        if (!message.fromMe) return;
-        const id = message.id?._serialized, jid = message.to || message.id?.remote;
-        const signature = `${jid}\n${message.body || ''}`;
-        if ((id && s.automatedMessageIds.delete(id)) || s.automatedMessageBodies.delete(signature)) return;
-        if (jid && jid !== 'status@broadcast' && !jid.endsWith('@g.us')) s.pausedChats.add(jid);
-      });
-      client.on('message_ack', (message, ack) => {
-        const pending = message.id?._serialized && s.pendingMessages.get(message.id._serialized);
-        if (pending && Number(ack) < 0) pending.finish(new Error('O WhatsApp recusou a mensagem.'));
-      });
-      client.on('disconnected', (reason) => {
-        if (s.generation !== generation) return;
-        const loggedOut = String(reason || '').toUpperCase().includes('LOGOUT');
-        failPending(s, new Error(loggedOut ? 'A sessão do WhatsApp foi removida. Gere e leia um novo QR Code.' : 'A conexão do WhatsApp caiu durante o envio.'));
-        s.state = loggedOut ? 'logged_out' : 'disconnected'; s.socket = null; s.qr = null; s.phone = null;
-        s.error = loggedOut ? 'WhatsApp desconectado; gere outro QR.' : 'Conexão caiu; tentando reconectar.';
-        void client.destroy().catch(() => {});
-        if (!loggedOut) { clearTimeout(s.timer); s.timer = setTimeout(() => void start(slug), 3000); }
-      });
-      void client.initialize().catch((err) => {
-        if (s.generation !== generation || s.state === 'logged_out') return;
-        logger.error({ err, slug }, 'Falha ao iniciar WhatsApp Web.js');
-        failPending(s, new Error('Não foi possível iniciar o WhatsApp Web. Confira o Chromium e os logs do Railway.'));
-        s.state = 'error'; s.error = String(err.message || err).slice(0, 180); s.socket = null;
-        void client.destroy().catch(() => {});
-      });
-      return s;
-    }
-    const folder = path.join(AUTH_DIR, slug); await fs.mkdir(folder, { recursive: true });
-    const { state, saveCreds } = await useMultiFileAuthState(folder);
-    const sock = makeWASocket({ auth: state, logger, printQRInTerminal: false, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: false }); s.socket = sock;
+    const sock = makeWASocket({ ...(version ? { version } : {}), auth: state, logger, printQRInTerminal: false, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: false }); s.socket = sock;
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('messages.update', (updates) => {
       for (const { key, update } of updates) {
@@ -228,44 +203,30 @@ async function start(slug) {
           if (jid && jid !== 'status@broadcast' && !jid.endsWith('@g.us')) s.pausedChats.add(jid);
           continue;
         }
-        void incoming(slug, m);
+        void incoming(slug, account, m);
       }
     });
     sock.ev.on('connection.update', (u) => {
       if (s.generation !== generation) return;
       if (u.qr) { s.qr = u.qr; s.state = 'qr'; }
-      if (u.connection === 'open') { s.state = 'connected'; s.qr = null; s.error = null; s.phone = sock.user?.id?.split(':')[0] || null; }
-      if (u.connection === 'close') { const loggedOut = u.lastDisconnect?.error?.output?.statusCode === DisconnectReason.loggedOut; failPending(s, new Error(loggedOut ? 'A sessão do WhatsApp foi removida. Gere e leia um novo QR Code.' : 'A conexão do WhatsApp caiu durante o envio.')); s.state = loggedOut ? 'logged_out' : 'disconnected'; s.socket = null; s.qr = null; s.phone = null; s.error = loggedOut ? 'WhatsApp desconectado; gere outro QR.' : 'Conexão caiu; tentando reconectar.'; if (!loggedOut) { clearTimeout(s.timer); s.timer = setTimeout(() => void start(slug), 3000); } }
+      if (u.connection === 'open') { s.state = 'connected'; s.qr = null; s.error = null; s.phone = sock.user?.id?.split(':')[0] || null; logger.info({ slug, phone: s.phone }, 'WhatsApp conectado'); }
+      if (u.connection === 'close') { const loggedOut = u.lastDisconnect?.error?.output?.statusCode === DisconnectReason.loggedOut; failPending(s, new Error(loggedOut ? 'A sessão do WhatsApp foi removida. Gere e leia um novo QR Code.' : 'A conexão do WhatsApp caiu durante o envio.')); s.state = loggedOut ? 'logged_out' : 'disconnected'; s.socket = null; s.qr = null; s.phone = null; s.error = loggedOut ? 'WhatsApp desconectado; gere outro QR.' : 'Conexão caiu; tentando reconectar.'; if (!loggedOut) { clearTimeout(s.timer); s.timer = setTimeout(() => void start(slug, account), 3000); } }
     });
     return s;
   })().catch((e) => { s.state = 'error'; s.error = e.message; throw e; }).finally(() => { s.starting = null; });
   return s.starting;
 }
-async function send(slug, jid, text) {
-  const s = sessionFor(slug);
+async function send(slug, jid, text, account = 'primary') {
+  account = accountOf(account);
+  const s = sessionFor(slug, account);
   if (s.state !== 'connected' || !s.socket) { const e = new Error('WhatsApp da loja não está conectado.'); e.status = 503; throw e; }
-  const messageId = WHATSAPP_PROVIDER === 'baileys' ? generateMessageIDV2(s.socket.user?.id) : null;
-  if (messageId) markAutomated(s, messageId);
-  const failureWatch = watchSendFailure(s, messageId || `pending:${Date.now()}:${Math.random()}`, slug);
+  const messageId = generateMessageIDV2(s.socket.user?.id);
+  markAutomated(s, messageId);
+  const failureWatch = watchSendFailure(s, messageId, slug);
   let sentId;
-  let bodySignature;
   try {
-    if (WHATSAPP_PROVIDER === 'webjs') {
-      const target = jid.endsWith('@s.whatsapp.net') ? jid.replace('@s.whatsapp.net', '@c.us') : jid;
-      bodySignature = `${target}\n${text}`;
-      s.automatedMessageBodies.add(bodySignature);
-      const expiry = setTimeout(() => s.automatedMessageBodies.delete(bodySignature), 5000);
-      expiry.unref();
-      const sent = await s.socket.sendMessage(target, text);
-      sentId = sent?.id?._serialized;
-      if (!sentId) throw new Error('O WhatsApp não retornou a confirmação de aceite do envio.');
-      failureWatch.addId(sentId); markAutomated(s, sentId);
-      if (Number(sent.ack) < 0) throw new Error('O WhatsApp recusou a mensagem.');
-      const sendError = await failureWatch.promise;
-      if (sendError) throw sendError;
-      return { accepted: true, deliveryConfirmed: Number(sent.ack) >= 2 ? true : null };
-    }
     const target = await resolveRecipientJid(s, jid);
+    logger.info({ slug, jid, target }, 'Enviando mensagem ativa via Baileys');
     const sent = await s.socket.sendMessage(target, { text }, { messageId });
     if (!sent?.key?.id) throw new Error('O WhatsApp não retornou a confirmação de aceite do envio.');
     sentId = sent.key.id;
@@ -273,36 +234,115 @@ async function send(slug, jid, text) {
     markAutomated(s, sent.key.id);
     const sendError = await failureWatch.promise;
     if (sendError) throw sendError;
-    return { accepted: true, deliveryConfirmed: null };
+    logger.info({ slug, target, sentId }, 'Mensagem ativa aceite pelo WhatsApp');
+    return { accepted: true, deliveryConfirmed: null, deliveryStatus: null };
   } catch (e) {
+    logger.error({ err: e, slug, jid }, 'Erro ao enviar mensagem ativa');
     failureWatch.cancel();
-    if (messageId) s.automatedMessageIds.delete(messageId);
+    s.automatedMessageIds.delete(messageId);
     if (sentId) s.automatedMessageIds.delete(sentId);
-    if (bodySignature) s.automatedMessageBodies.delete(bodySignature);
     throw e;
   }
 }
 function brl(v) { return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
 function orderText(tpl, order, store) {
   const items = (order.items || []).map((i) => String(i.qty || 1) + 'x ' + (i.name || 'Item')).join('\n');
-  const v = { cliente: order.customerName || 'cliente', pedido: order.id || '', itens: items, total: brl(order.total), endereco: order.address || 'Retirada no balcão', tempo: store.eta || '' };
-  return String(tpl || 'Olá {cliente}! Recebemos seu pedido {pedido}. Total: {total}.').replace(/\{(cliente|pedido|itens|total|endereco|tempo)\}/g, (_, k) => v[k]);
+  const v = { cliente: order.customerName || 'cliente', pedido: order.id || '', itens: items, total: brl(order.total), endereco: order.address || 'Retirada no balcão', tempo: store.eta || '', loja: store.name || 'nossa loja' };
+  return String(tpl || 'Olá {cliente}! Recebemos seu pedido {pedido}. Total: {total}.').replace(/\{(cliente|pedido|itens|total|endereco|tempo|loja)\}/g, (_, k) => v[k]);
+}
+
+let reviewFollowupsRunning = false;
+async function processReviewFollowups() {
+  if (reviewFollowupsRunning) return;
+  reviewFollowupsRunning = true;
+  const now = Date.now();
+  try {
+    const staleClaims = await db.collectionGroup('orders').where('reviewFollowupState', '==', 'sending').limit(100).get();
+    for (const item of staleClaims.docs) {
+      const claimedAt = Number(item.get('reviewFollowupClaimedAt') || 0);
+      if (claimedAt && now - claimedAt > 10 * 60_000) {
+        await item.ref.update({ reviewFollowupState: 'pending', reviewFollowupClaimedAt: null });
+      }
+    }
+
+    const dueOrders = await db.collectionGroup('orders').where('reviewFollowupDueAt', '<=', now).limit(100).get();
+    for (const item of dueOrders.docs) {
+      const order = item.data();
+      if (order.reviewFollowupState !== 'pending' || Number(order.reviewFollowupRetryAt || 0) > now) continue;
+      const storeRef = item.ref.parent.parent;
+      const slug = storeRef?.id;
+      if (!slug) continue;
+      const phone = phoneDigits(order.customerPhone);
+      if (!phone) {
+        await item.ref.update({ reviewFollowupState: 'failed', reviewFollowupDueAt: null, reviewFollowupError: 'Pedido sem WhatsApp válido.' });
+        logger.warn({ slug, orderId: order.id }, 'Avaliação pós-entrega não enviada: telefone inválido');
+        continue;
+      }
+      const storeSnap = await storeRef.get();
+      const store = storeSnap.data() || {};
+      const account = accountOf(store.whatsapp?.defaultAccount);
+      const session = sessionFor(slug, account);
+      if (session.state !== 'connected' || !session.socket) continue;
+
+      let claimed = false;
+      await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(item.ref);
+        if (!fresh.exists || fresh.get('reviewFollowupState') !== 'pending' || Number(fresh.get('reviewFollowupDueAt') || 0) > now || Number(fresh.get('reviewFollowupRetryAt') || 0) > now) return;
+        tx.update(item.ref, { reviewFollowupState: 'sending', reviewFollowupClaimedAt: now, reviewFollowupError: '' });
+        claimed = true;
+      });
+      if (!claimed) continue;
+
+      try {
+        const template = store.whatsapp?.tplReview || 'Olá {cliente}! 😊 Já faz cerca de uma hora que seu pedido {pedido} saiu para entrega. Como foi sua experiência com a {loja}? Se puder, responda com uma nota de 1 a 5. Obrigado!';
+        await send(slug, phone + '@s.whatsapp.net', orderText(template, order, store), account);
+        await item.ref.update({ reviewFollowupState: 'sent', reviewFollowupDueAt: null, reviewFollowupSentAt: Date.now(), reviewFollowupClaimedAt: null, reviewFollowupRetryAt: null, reviewFollowupError: '' });
+        logger.info({ slug, orderId: order.id }, 'Mensagem de avaliação pós-entrega enviada');
+      } catch (err) {
+        await item.ref.update({ reviewFollowupState: 'pending', reviewFollowupClaimedAt: null, reviewFollowupRetryAt: Date.now() + 5 * 60_000, reviewFollowupError: String(err.message || err).slice(0, 180) }).catch(() => {});
+        logger.error({ err, slug, orderId: order.id }, 'Falha no envio da avaliação pós-entrega');
+      }
+    }
+  } catch (err) {
+    logger.error({ err }, 'Falha ao verificar avaliações pós-entrega pendentes');
+  } finally {
+    reviewFollowupsRunning = false;
+  }
 }
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
-app.get('/api/stores/:slug/whatsapp/status', authorize, (req, res) => res.json(stateOf(req.slug)));
-app.post('/api/stores/:slug/whatsapp/connect', authorize, async (req, res) => { try { const s = sessionFor(req.slug); if (s.state === 'logged_out') { await fs.rm(authPathFor(req.slug), { recursive: true, force: true }); s.state = 'disconnected'; s.error = null; } await start(req.slug); res.json(stateOf(req.slug)); } catch (e) { res.status(500).json({ error: e.message, ...stateOf(req.slug) }); } });
+app.get('/api/stores/:slug/whatsapp/status', authorize, (req, res) => res.json(stateOf(req.slug, req.query.account)));
+app.post('/api/stores/:slug/whatsapp/connect', authorize, async (req, res) => { const account = accountOf(req.query.account); try { const s = sessionFor(req.slug, account); if (s.state === 'logged_out') { await fs.rm(sessionFolder(req.slug, account), { recursive: true, force: true }); s.state = 'disconnected'; s.error = null; } await start(req.slug, account); res.json(stateOf(req.slug, account)); } catch (e) { res.status(500).json({ error: e.message, ...stateOf(req.slug, account) }); } });
 app.post('/api/stores/:slug/whatsapp/disconnect', authorize, async (req, res) => {
-  const s = sessionFor(req.slug); clearTimeout(s.timer); s.generation++;
-  if (WHATSAPP_PROVIDER === 'webjs') { try { await s.socket?.logout(); } catch {} try { await s.socket?.destroy(); } catch {} }
-  else { try { await s.socket?.logout(); } catch {} s.socket?.end(undefined); }
-  s.socket = null; s.state = 'disconnected'; s.qr = null; s.phone = null; s.error = null;
-  await fs.rm(authPathFor(req.slug), { recursive: true, force: true }); res.json(stateOf(req.slug));
+  const account = accountOf(req.query.account), s = sessionFor(req.slug, account); clearTimeout(s.timer); s.generation++; try { await s.socket?.logout(); } catch {} s.socket?.end(undefined); s.socket = null; s.state = 'disconnected'; s.qr = null; s.phone = null; s.error = null;
+  await fs.rm(sessionFolder(req.slug, account), { recursive: true, force: true }); res.json(stateOf(req.slug, account));
 });
 app.post('/api/stores/:slug/whatsapp/send', authorize, async (req, res) => {
   const phone = phoneDigits(req.body?.phone), text = String(req.body?.text || '').trim();
   if (!phone || !text || text.length > 4000) return res.status(400).json({ error: 'WhatsApp inválido ou mensagem acima de 4.000 caracteres.' });
-  try { const result = await send(req.slug, phone + '@s.whatsapp.net', text); res.json({ ok: true, ...result }); } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
+  const account = accountOf(req.body?.account);
+  try {
+    const result = await send(req.slug, phone + '@s.whatsapp.net', text, account);
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    logger.error({ err: e, slug: req.slug, phone }, 'Falha na rota /whatsapp/send');
+    res.status(e.status || 502).json({ error: e.message });
+  }
+});
+app.delete('/api/stores/:slug/orders/:orderId', authorize, async (req, res) => {
+  const orderId = String(req.params.orderId || '');
+  if (!/^[A-Za-z0-9_-]{1,150}$/.test(orderId)) return res.status(400).json({ error: 'Identificador de pedido inválido.' });
+  try {
+    const ref = db.collection('stores').doc(req.slug).collection('orders').doc(orderId);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return res.status(404).json({ error: 'Pedido não encontrado.' });
+    await ref.delete();
+    logger.info({ slug: req.slug, orderId, email: req.authUser.email }, 'Pedido apagado pelo usuário autorizado da loja');
+    res.json({ ok: true, orderId });
+  } catch (e) {
+    logger.error({ err: e, slug: req.slug, orderId }, 'Falha ao apagar pedido');
+    res.status(500).json({ error: 'Não foi possível apagar este pedido.' });
+  }
 });
 // Checkout público: só envia para pedido existente e registra uma confirmação por pedido.
 app.post('/api/stores/:slug/orders/:orderId/confirmation', async (req, res) => {
@@ -314,25 +354,35 @@ app.post('/api/stores/:slug/orders/:orderId/confirmation', async (req, res) => {
   if (duplicate) return res.json({ ok: true, duplicate: true });
   try {
     const store = (await db.collection('stores').doc(slug).get()).data(); const phone = phoneDigits(order.customerPhone); if (!phone) throw new Error('Pedido sem WhatsApp válido.');
-    const result = await send(slug, phone + '@s.whatsapp.net', orderText(store.whatsapp?.tplConfirmacao, order, store));
-    await ref.update({ whatsappConfirmationStatus: 'accepted', whatsappConfirmationDeliveryConfirmed: result.deliveryConfirmed, whatsappConfirmationDeliveryStatus: result.deliveryStatus, whatsappConfirmationSentAt: admin.firestore.FieldValue.serverTimestamp() }); res.json({ ok: true, ...result });
-  } catch (e) { await ref.update({ whatsappConfirmationStatus: 'failed', whatsappConfirmationError: String(e.message).slice(0,180) }).catch(() => {}); res.status(e.status || 502).json({ error: e.message }); }
+    const result = await send(slug, phone + '@s.whatsapp.net', orderText(store.whatsapp?.tplConfirmacao, order, store), accountOf(store.whatsapp?.defaultAccount));
+    await ref.update({
+      whatsappConfirmationStatus: 'accepted',
+      whatsappConfirmationDeliveryConfirmed: result.deliveryConfirmed ?? null,
+      whatsappConfirmationDeliveryStatus: result.deliveryStatus ?? null,
+      whatsappConfirmationSentAt: admin.firestore.FieldValue.serverTimestamp()
+    });
+    res.json({ ok: true, ...result });
+  } catch (e) {
+    logger.error({ err: e, slug, orderId: id }, 'Falha na confirmação do pedido');
+    await ref.update({ whatsappConfirmationStatus: 'failed', whatsappConfirmationError: String(e.message).slice(0,180) }).catch(() => {});
+    res.status(e.status || 502).json({ error: e.message });
+  }
 });
 
 const server = app.listen(PORT, '0.0.0.0', async () => {
-  await fs.mkdir(AUTH_DIR, { recursive: true });
-  logger.info({ port: PORT, provider: WHATSAPP_PROVIDER }, 'WhatsApp bridge online');
-  if (WHATSAPP_PROVIDER === 'webjs') {
-    await fs.mkdir(WEBJS_AUTH_DIR, { recursive: true });
-    const entries = await fs.readdir(WEBJS_AUTH_DIR, { withFileTypes: true }).catch(() => []);
-    for (const e of entries) {
-      const match = e.isDirectory() && e.name.match(/^session-([a-z0-9-]{1,60})$/);
-      if (match) void start(match[1]).catch((err) => logger.error({ err, slug: match[1] }, 'Falha ao restaurar sessão Web.js'));
+  await fs.mkdir(AUTH_DIR, { recursive: true }); logger.info({ port: PORT }, 'WhatsApp bridge online');
+  const entries = await fs.readdir(AUTH_DIR, { withFileTypes: true }).catch(() => []);
+  for (const e of entries) if (e.isDirectory()) {
+    if (e.name === '_secondary') {
+      const stores = await fs.readdir(path.join(AUTH_DIR, '_secondary'), { withFileTypes: true }).catch(() => []);
+      for (const storeDir of stores) if (storeDir.isDirectory() && /^[a-z0-9-]{1,60}$/.test(storeDir.name)) void start(storeDir.name, 'secondary').catch((err) => logger.error({ err, slug: storeDir.name, account: 'secondary' }, 'Falha ao restaurar segunda sessão'));
+      continue;
     }
-  } else {
-    const entries = await fs.readdir(AUTH_DIR, { withFileTypes: true }).catch(() => []);
-    for (const e of entries) if (e.isDirectory() && e.name !== 'webjs' && /^[a-z0-9-]{1,60}$/.test(e.name)) void start(e.name).catch((err) => logger.error({ err, slug: e.name }, 'Falha ao restaurar sessão'));
+    if (!/^[a-z0-9-]{1,60}$/.test(e.name)) continue;
+    void start(e.name, 'primary').catch((err) => logger.error({ err, slug: e.name, account: 'primary' }, 'Falha ao restaurar sessão'));
   }
+  const reviewTimer = setInterval(() => void processReviewFollowups(), 30_000);
+  reviewTimer.unref();
 });
-function shutdown() { server.close(); for (const s of sessions.values()) { clearTimeout(s.timer); if (WHATSAPP_PROVIDER === 'webjs') void s.socket?.destroy().catch(() => {}); else s.socket?.end(undefined); } setTimeout(() => process.exit(0), 1000).unref(); }
+function shutdown() { server.close(); for (const s of sessions.values()) { clearTimeout(s.timer); s.socket?.end(undefined); } setTimeout(() => process.exit(0), 1000).unref(); }
 process.on('SIGTERM', shutdown); process.on('SIGINT', shutdown);
