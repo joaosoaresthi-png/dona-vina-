@@ -174,14 +174,21 @@ async function incoming(slug, account, msg) {
 }
 async function start(slug, account = 'primary') {
   account = accountOf(account);
-  const s = sessionFor(slug, account); if (s.starting) return s.starting; if (s.state === 'connected' && s.socket) return s;
+  const s = sessionFor(slug, account);
+  if (s.disconnecting) { const error = new Error('A linha está sendo desconectada. Tente novamente em instantes.'); error.status = 409; throw error; }
+  if (s.starting) return s.starting;
+  if (s.socket) return s;
+  clearTimeout(s.timer);
   s.starting = (async () => {
     const folder = sessionFolder(slug, account); await fs.mkdir(folder, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(folder); const generation = ++s.generation;
     const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
     s.state = 'connecting'; s.qr = null; s.error = null;
     const sock = makeWASocket({ ...(version ? { version } : {}), auth: state, logger, printQRInTerminal: false, browser: Browsers.macOS('Desktop'), markOnlineOnConnect: false, syncFullHistory: false }); s.socket = sock;
-    sock.ev.on('creds.update', saveCreds);
+    sock.ev.on('creds.update', () => {
+      if (s.generation !== generation) return;
+      s.savingCreds = Promise.resolve(s.savingCreds).then(saveCreds).catch(err => logger.error({ err, slug, account }, 'Falha ao salvar sessão'));
+    });
     sock.ev.on('messages.update', (updates) => {
       for (const { key, update } of updates) {
         const pending = key?.id && s.pendingMessages.get(key.id);
@@ -195,7 +202,7 @@ async function start(slug, account = 'primary') {
       }
     });
     sock.ev.on('messages.upsert', ({ messages, type }) => {
-      if (type !== 'notify') return;
+      if (type !== 'notify' || s.generation !== generation) return;
       for (const m of messages) {
         const jid = m.key?.remoteJid;
         if (m.key?.fromMe) {
@@ -209,12 +216,68 @@ async function start(slug, account = 'primary') {
     sock.ev.on('connection.update', (u) => {
       if (s.generation !== generation) return;
       if (u.qr) { s.qr = u.qr; s.state = 'qr'; }
-      if (u.connection === 'open') { s.state = 'connected'; s.qr = null; s.error = null; s.phone = sock.user?.id?.split(':')[0] || null; logger.info({ slug, phone: s.phone }, 'WhatsApp conectado'); }
-      if (u.connection === 'close') { const loggedOut = u.lastDisconnect?.error?.output?.statusCode === DisconnectReason.loggedOut; failPending(s, new Error(loggedOut ? 'A sessão do WhatsApp foi removida. Gere e leia um novo QR Code.' : 'A conexão do WhatsApp caiu durante o envio.')); s.state = loggedOut ? 'logged_out' : 'disconnected'; s.socket = null; s.qr = null; s.phone = null; s.error = loggedOut ? 'WhatsApp desconectado; gere outro QR.' : 'Conexão caiu; tentando reconectar.'; if (!loggedOut) { clearTimeout(s.timer); s.timer = setTimeout(() => void start(slug, account), 3000); } }
+      if (u.connection === 'open') {
+        const phone = sock.user?.id?.split(/[:@]/, 1)[0] || null;
+        const other = sessionFor(slug, account === 'primary' ? 'secondary' : 'primary');
+        if (phone && other.state === 'connected' && other.phone === phone) {
+          void disconnectLine(slug, account, 'Este número já está conectado na outra linha. Leia o QR Code com um WhatsApp diferente.')
+            .catch(err => logger.error({ err, slug, account }, 'Falha ao limpar conexão duplicada'));
+          return;
+        }
+        s.state = 'connected'; s.qr = null; s.error = null; s.phone = phone;
+        logger.info({ slug, account }, 'WhatsApp conectado');
+      }
+      if (u.connection === 'close') {
+        const code = u.lastDisconnect?.error?.output?.statusCode;
+        const loggedOut = code === DisconnectReason.loggedOut;
+        const replaced = code === DisconnectReason.connectionReplaced;
+        failPending(s, new Error('A conexão do WhatsApp foi encerrada.'));
+        s.state = loggedOut ? 'logged_out' : replaced ? 'error' : 'disconnected';
+        s.socket = null; s.qr = null; s.phone = null;
+        s.error = loggedOut ? 'Sessão encerrada. Gere outro QR Code.' : replaced ? 'Esta sessão foi substituída. Desconecte a linha e gere outro QR Code.' : 'Conexão caiu; tentando reconectar.';
+        if (!loggedOut && !replaced) {
+          clearTimeout(s.timer);
+          s.timer = setTimeout(() => void start(slug, account).catch(err => logger.warn({ err, slug, account }, 'Falha ao reconectar linha')), 3000);
+        }
+      }
     });
     return s;
   })().catch((e) => { s.state = 'error'; s.error = e.message; throw e; }).finally(() => { s.starting = null; });
   return s.starting;
+}
+async function disconnectLine(slug, account, reason = null) {
+  const s = sessionFor(slug, account);
+  if (s.disconnecting) return s.disconnecting;
+  clearTimeout(s.timer);
+  s.disconnecting = (async () => {
+    await s.starting?.catch(() => {});
+    clearTimeout(s.timer);
+    ++s.generation;
+    const sock = s.socket;
+    Object.assign(s, { state:'disconnecting', socket:null, qr:null, phone:null, error:null });
+    failPending(s, new Error('A linha do WhatsApp foi desconectada.'));
+    let timer;
+    try {
+      if (sock) await Promise.race([sock.logout(), new Promise(resolve => { timer = setTimeout(resolve, 5000); })]);
+    } catch (err) {
+      logger.warn({ err, slug, account }, 'Não foi possível encerrar a sessão remota');
+    } finally {
+      clearTimeout(timer);
+      sock?.end(undefined);
+    }
+    await s.savingCreds;
+    // The slug is validated by authorize and account is one of the two known slots.
+    await fs.rm(sessionFolder(slug, account), { recursive:true, force:true });
+    s.pausedChats.clear();
+    s.automatedMessageIds.clear();
+    s.state = reason ? 'error' : 'disconnected';
+    s.error = reason;
+  })().catch(err => {
+    s.state = 'error';
+    s.error = 'Não foi possível limpar a sessão. Tente desconectar a linha novamente.';
+    throw err;
+  }).finally(() => { s.disconnecting = null; });
+  return s.disconnecting;
 }
 async function send(slug, jid, text, account = 'primary') {
   account = accountOf(account);
@@ -312,10 +375,27 @@ async function processReviewFollowups() {
 
 app.get('/health', (_req, res) => res.json({ ok: true }));
 app.get('/api/stores/:slug/whatsapp/status', authorize, (req, res) => res.json(stateOf(req.slug, req.query.account)));
-app.post('/api/stores/:slug/whatsapp/connect', authorize, async (req, res) => { const account = accountOf(req.query.account); try { const s = sessionFor(req.slug, account); if (s.state === 'logged_out') { await fs.rm(sessionFolder(req.slug, account), { recursive: true, force: true }); s.state = 'disconnected'; s.error = null; } await start(req.slug, account); res.json(stateOf(req.slug, account)); } catch (e) { res.status(500).json({ error: e.message, ...stateOf(req.slug, account) }); } });
+app.post('/api/stores/:slug/whatsapp/connect', authorize, async (req, res) => {
+  const account = accountOf(req.query.account);
+  try {
+    const s = sessionFor(req.slug, account);
+    if (s.state === 'logged_out') await disconnectLine(req.slug, account);
+    await start(req.slug, account);
+    res.json(stateOf(req.slug, account));
+  } catch (err) {
+    res.status(err.status || 500).json({ ...stateOf(req.slug, account), error:err.message });
+  }
+});
 app.post('/api/stores/:slug/whatsapp/disconnect', authorize, async (req, res) => {
-  const account = accountOf(req.query.account), s = sessionFor(req.slug, account); clearTimeout(s.timer); s.generation++; try { await s.socket?.logout(); } catch {} s.socket?.end(undefined); s.socket = null; s.state = 'disconnected'; s.qr = null; s.phone = null; s.error = null;
-  await fs.rm(sessionFolder(req.slug, account), { recursive: true, force: true }); res.json(stateOf(req.slug, account));
+  const account = req.query.account;
+  if (account !== 'primary' && account !== 'secondary') return res.status(400).json({ error:'Selecione a linha a desconectar.' });
+  try {
+    await disconnectLine(req.slug, account);
+    res.json(stateOf(req.slug, account));
+  } catch (err) {
+    logger.error({ err, slug:req.slug, account }, 'Falha ao desconectar linha');
+    res.status(500).json(stateOf(req.slug, account));
+  }
 });
 app.post('/api/stores/:slug/whatsapp/send', authorize, async (req, res) => {
   const phone = phoneDigits(req.body?.phone), text = String(req.body?.text || '').trim();
