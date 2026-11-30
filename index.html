@@ -2860,23 +2860,27 @@
             (run.changeFor ? ' · Troco para ' + formatBRL(run.changeFor) : '') + '</p><p>' +
             run.items.map(item => escapeHtml(item.qty + "× " + item.name + (item.optionsText ? " (" + item.optionsText + ")" : "") + (item.notes ? " · " + item.notes : ""))).join(", ") + '</p>';
           card.append(details);
-          if (run.status !== "concluido") {
+          if (run.status === "pronto" || run.status === "entrega") {
             const actions = document.createElement("div");
             actions.className = "delivery-map-actions";
-            const route = document.createElement("a");
-            route.className = "btn btn-outline btn-sm";
-            route.textContent = "Abrir rota";
-            route.href = courierRouteUrl(run);
-            route.target = "_blank"; route.rel = "noopener noreferrer";
-            actions.append(route);
-            const phone = normalizeWhatsAppPhone(run.customerPhone);
-            if (/^55\d{10,11}$/.test(phone)) {
-              const contact = document.createElement("a");
-              contact.className = "btn btn-outline btn-sm";
-              contact.textContent = "WhatsApp do cliente";
-              contact.href = "https://wa.me/" + phone;
-              contact.target = "_blank"; contact.rel = "noopener noreferrer";
-              actions.append(contact);
+            if (run.status === "entrega") {
+              const route = document.createElement("a");
+              route.className = "btn btn-outline btn-sm";
+              route.textContent = "Abrir rota";
+              route.href = courierRouteUrl(run);
+              route.target = "_blank"; route.rel = "noopener noreferrer";
+              actions.append(route);
+              const phone = normalizeWhatsAppPhone(run.customerPhone);
+              if (/^55\d{10,11}$/.test(phone)) {
+                const contact = document.createElement("a");
+                contact.className = "btn btn-outline btn-sm";
+                contact.textContent = "WhatsApp do cliente";
+                const greeting = run.customerName ? "Olá, " + run.customerName + "!" : "Olá!";
+                const message = greeting + " Aqui é " + data.name + ", da " + data.storeName + ". Sua entrega chegou!";
+                contact.href = "https://wa.me/" + phone + "?text=" + encodeURIComponent(message);
+                contact.target = "_blank"; contact.rel = "noopener noreferrer";
+                actions.append(contact);
+              }
             }
             const button = document.createElement("button");
             button.type = "button";
@@ -2908,7 +2912,7 @@
       try {
         const data = await courierRequest(courierPage.base, courierPage.slug, "runs/" + encodeURIComponent(run.key) + "/" + action,
           { token:courierPage.token, body:{} });
-        showToast(data.notification === "failed" ? "Status atualizado. O gestor pode reenviar o aviso ao cliente." :
+        showToast(data.notification === "failed" ? "Status atualizado, mas o envio do aviso automático falhou." :
           data.status === "entrega" ? "Saída registrada." : "Entrega concluída.", data.notification === "failed" ? "warning" : "success");
       } catch (err) { showToast(err.message, "error"); }
       finally {
@@ -3062,7 +3066,6 @@
             <select id="courier-${key}" class="form-select" aria-label="Motoboy do pedido ${o.id}" style="flex:1;min-width:180px;" onchange="saveOrderCourier('${key}', this.value)">
               <option value="">Escolha um motoboy…</option>${riders.map(r => `<option value="${r.id}" ${o.motoboyId === r.id ? "selected" : ""}>${r.name}</option>`).join("")}
             </select>
-            <button type="button" class="btn btn-whatsapp btn-sm" onclick="sendRiderRoute('${key}')" ${o.motoboyId ? "" : "disabled"}><i data-lucide="send" style="width:14px;height:14px;"></i> Enviar rota</button>
             ${o.motoboyId ? '<small>Aguardando saída no painel do motoboy.</small>' : ""}
           </div>
         </article>`;
@@ -3413,7 +3416,7 @@
         Object.assign(order, saved.order);
         if (saved.rider && saved.changed) {
           const result = await notifyRiderOfOrder(saved.order, saved.rider, slug, true);
-          showToast(result.ok ? "Motoboy atribuído. Aviso aceito pelo WhatsApp." : "Motoboy atribuído. " + result.error + " Você pode reenviar a rota em Logística.", result.ok ? "success" : "warning");
+          showToast(result.ok ? "Motoboy atribuído. Aviso aceito pelo WhatsApp." : "Motoboy atribuído. Falha no envio do aviso: " + result.error, result.ok ? "success" : "warning");
         } else showToast(markReady ? "Pedido pronto para expedição." : saved.rider ? "Motoboy já atribuído." : "Motoboy removido do pedido.", "success");
         return true;
       } catch (err) { showToast(err.message, "warning"); return false; }
@@ -3430,23 +3433,13 @@
         ...(originPoint ? { origin:originPoint.lat + "," + originPoint.lng } : { dir_action:"navigate" })
       });
     }
-    async function sendRiderRoute(key) {
-      const order = currentOrders.find(o => (o.firestoreId || o.id) === key);
-      if (!order) return;
-      if (document.getElementById("courier-" + key)?.disabled) return;
-      const rider = (currentStore.motoboys || []).find(r => r.id === order.motoboyId);
-      if (!rider) { showToast("Escolha um motoboy antes de enviar a rota.", "warning"); return; }
-      if (!order.address || order.address === "Retirada no Balcão") { showToast("Este pedido não tem endereço de entrega.", "warning"); return; }
-      await notifyRiderOfOrder(order, rider, currentSlug);
-    }
     function notifyRiderOfOrder(order, rider, slug, silent = false) {
       const link = new URL(getPublicStoreUrl(slug));
       link.searchParams.set("motoboy", "1");
-      const route = courierRouteUrl(order);
       const items = (order.items || []).map(i => `${i.qty}× ${i.name}`).join(", ");
       const distance = order.deliveryDistanceKm || order.deliveryRadiusKm;
       const distanceLine = distance ? `\nEstimativa de distância: ${distance} km` : "";
-      const message = `Olá ${rider.name}! O pedido ${order.id} foi atribuído a você e está pronto para entrega.\n\nCliente: ${order.customerName}\nEndereço: ${order.address}${distanceLine}\nPedido: ${items}\n\nMinhas corridas: ${link.href}\nRota: ${route}`;
+      const message = `Olá ${rider.name}! O pedido ${order.id} foi atribuído a você e está pronto para entrega.\n\nCliente: ${order.customerName}\nEndereço: ${order.address}${distanceLine}\nPedido: ${items}\n\nMinhas corridas: ${link.href}`;
       return dispatchWhatsAppMessage(rider.phone, message, silent);
     }
 
@@ -3515,7 +3508,6 @@
               </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
                 ${btn}
-                ${!(o.type === "delivery" && o.whatsappStatusNotification === "pronto") && ["failed", "accepted"].includes(o.whatsappStatusNotificationState) ? `<button type="button" class="btn btn-outline btn-sm" onclick="resendOrderStatusNotification('${key}')">Reenviar aviso WhatsApp</button>` : ""}
               </div>
             </div>
           </div>`;
@@ -3585,18 +3577,10 @@
         ...(order.whatsappStatusNotificationState === "sent" ? { whatsappStatusNotificationSentAt: order.whatsappStatusNotificationSentAt } : {})
       });
       renderAdminOrders();
-      if (order.whatsappStatusNotificationState === "failed") showToast("Status atualizado, mas o aviso não chegou. Use Reenviar aviso WhatsApp após corrigir a conexão.", "warning");
+      if (order.whatsappStatusNotificationState === "failed") showToast("Status atualizado, mas o envio do aviso automático falhou.", "warning");
       else if (order.whatsappStatusNotificationState === "sent") showToast("WhatsApp confirmou a entrega do aviso ao cliente.", "success");
       else if (order.whatsappStatusNotificationState === "accepted") showToast("Status enviado ao WhatsApp; confirme no aparelho da loja se chegou ao cliente.", "warning");
       return ["sent", "accepted"].includes(order.whatsappStatusNotificationState);
-    }
-
-    async function resendOrderStatusNotification(key) {
-      const order = currentOrders.find(x => (x.firestoreId || x.id) === key);
-      if (!order) return;
-      if (order.type === "delivery" && order.whatsappStatusNotification === "pronto") return;
-      if (order.whatsappStatusNotificationState === "accepted" && !confirm("O WhatsApp aceitou o envio, mas não confirmou a entrega. Se a mensagem chegou, reenviar pode duplicá-la. Confira a conversa no aparelho conectado. Deseja reenviar mesmo assim?")) return;
-      await sendOrderStatusNotification(order);
     }
 
     async function advanceOrderStatus(key, newStatus) {
@@ -4556,9 +4540,9 @@
       openCartDrawer, closeCartDrawer, applyCartCoupon, setCartDeliveryMode, setCustomerPayment, toggleCustPaymentInfo, updateDeliveryQuote, formatCepInput, changeCustomerCartQty, removeCustomerCartItem, advanceCartCheckout, previousCartStep, finalizeCustomerOrder,
       openCustomerDeliveryMap, confirmCustomerDeliveryPin,
       handleAdminLogin, handleAdminLogout, switchAdminTab, openStorePublicLink, copyCurrentStoreUrl, toggleStoreOpen, setOrderFilter,
-      advanceOrderStatus, resendOrderStatusNotification, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
+      advanceOrderStatus, deleteOrder, openOrderDetailModal, closeOrderDetailModal, printOrderReceipt, renderPdvCatalog, selectPdvCategory, handlePdvItemClick, removePdvCartItem, clearPdvCart,
       closeOrderDispatch, confirmOrderDispatch, closeOrderEditor, renderOrderEditCatalog, showEditedOrderTotal, saveEditedOrder,
-      addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier, sendRiderRoute,
+      addMotoboy, removeMotoboy, removeDeliveryZone, renderPdvLogistics, saveOrderCourier,
       createCourierInvite, copyCourierInvite, registerCourier, startCourierTracking, stopCourierTracking,
       beginDeliveryDrawing, clearDeliveryBoundary, undoDeliveryPoint, cancelDeliveryDrawing, saveDeliveryArea, removeDeliveryNeighborhood, openPanelSupport, centerDeliveryMapOnDevice, centerDeliveryMapOnStoreCep, saveDeliveryCoordinates,
       autoFillPdvCustomer, togglePdvDeliveryFields, updatePdvDeliveryFee, togglePdvChangeField, renderPdvCart, submitPdvOrder, openProductEditor, closeProductEditor,
