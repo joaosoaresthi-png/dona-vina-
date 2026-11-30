@@ -2440,18 +2440,21 @@
       return inside;
     }
 
-    let logisticsMap, areaLayers;
+    let logisticsMap, areaLayers, deviceAccuracyCircle;
     let mapStoreKey = "", mapCenterKey = "", drawing = null, tileFailure = false, mapRenderVersion = 0;
-    let initialDeliveryLocation, deviceLocationRequest;
+    let deviceLocationRequest;
     function locateDeliveryDevice() {
       if (!navigator.geolocation) return Promise.resolve(null);
       if (!deviceLocationRequest) {
         deviceLocationRequest = new Promise(resolve => {
-          // Include time spent waiting for permission so opening Logistics cannot stall.
+          // Include time spent waiting for browser permission.
           const deadline = setTimeout(() => resolve(null), 7000);
           navigator.geolocation.getCurrentPosition(({ coords }) => {
             clearTimeout(deadline);
-            resolve(geographicPoint(coords.latitude, coords.longitude));
+            const point = geographicPoint(coords.latitude, coords.longitude);
+            resolve(point && Number.isFinite(coords.accuracy) && coords.accuracy > 0
+              ? { point, accuracy:coords.accuracy }
+              : null);
           }, () => {
             clearTimeout(deadline);
             resolve(null);
@@ -2463,14 +2466,22 @@
     async function centerDeliveryMapOnDevice() {
       if (!logisticsMap || !mapCenterKey || drawing) return;
       const key = mapStoreKey;
-      const point = await locateDeliveryDevice();
-      if (key !== mapStoreKey || drawing || !document.getElementById("delivery-map-status").offsetParent) return;
-      if (!point) {
+      const location = await locateDeliveryDevice();
+      if (key !== currentSlug + ":" + normalizeCep(currentStore.storeCep) || drawing || !document.getElementById("delivery-map-status").offsetParent) return;
+      if (!location) {
         showToast("Não foi possível obter sua localização. Confira a permissão do navegador ou ajuste o ponto no mapa.", "warning");
         return;
       }
-      logisticsMap.setView(point, 16);
-      showToast("Mapa centralizado. Use Ajustar ponto da loja para salvar o endereço correto.", "info");
+      if (location.accuracy > 1000) {
+        showToast("A localização do aparelho tem margem superior a 1 km. Use o mapa para marcar o endereço da loja.", "warning");
+        return;
+      }
+      deviceAccuracyCircle?.remove();
+      deviceAccuracyCircle = window.L.circle(location.point, {
+        radius:location.accuracy, color:"#2563eb", weight:1, fillOpacity:.12, interactive:false
+      }).addTo(logisticsMap);
+      logisticsMap.fitBounds(deviceAccuracyCircle.getBounds(), { maxZoom:17, padding:[24,24] });
+      showToast("Margem estimada: " + Math.ceil(location.accuracy) + " m. Confira o endereço antes de salvar o ponto.", "info");
     }
     async function renderDeliveryNeighborhoodMap() {
       const container = document.getElementById("pdv-delivery-map");
@@ -2482,32 +2493,24 @@
       if (key !== mapStoreKey) {
         mapStoreKey = key;
         mapCenterKey = "";
-        initialDeliveryLocation = null;
         drawing = null;
+        deviceAccuracyCircle?.remove();
+        deviceAccuracyCircle = null;
       }
-      const hasCep = cep.length === 8;
+      const canOpenMap = cep.length === 8;
       const leaflet = window.L;
-      container.classList.toggle("hidden", !hasCep || !leaflet);
+      container.classList.toggle("hidden", !canOpenMap || !leaflet);
       updateDeliveryDrawingControls();
-      if (!hasCep || !leaflet) {
-        status.textContent = hasCep ? "Não foi possível carregar o mapa. Atualize a página e tente novamente." : "Salve o CEP da loja em Configurações da Loja para abrir o mapa.";
+      if (!canOpenMap || !leaflet) {
+        status.textContent = canOpenMap ? "Não foi possível carregar o mapa. Atualize a página e tente novamente." : "Salve o CEP da loja em Configurações da Loja para abrir o mapa.";
         return;
       }
       const saved = currentStore.deliveryMapPin;
       const savedPoint = saved?.cep === cep ? geographicPoint(saved.lat, saved.lng) : null;
-      const centerKey = key + (savedPoint ? ":" + savedPoint.lat + ":" + savedPoint.lng : "");
-      if (centerKey !== mapCenterKey) status.textContent = "Localizando a região da loja…";
-      if (!savedPoint && !initialDeliveryLocation) {
-        const cepLocation = locateCep(cep).catch(() => null);
-        initialDeliveryLocation = locateDeliveryDevice().then(async devicePoint => {
-          if (devicePoint) return { point:devicePoint, source:"device" };
-          const result = await cepLocation;
-          return { point:result?.point, source:"cep" };
-        });
-      }
-      const center = savedPoint ? { point:savedPoint, source:"saved" } : await initialDeliveryLocation;
-      const { point, source } = center;
+      if (!mapCenterKey) status.textContent = "Localizando a região da loja…";
+      const point = savedPoint || (await locateCep(cep).catch(() => null))?.point;
       if (version !== mapRenderVersion || currentSlug !== slug || !status.offsetParent) return;
+      const centerKey = key + ":" + (savedPoint ? "pin" : "cep") + (point ? ":" + point.lat + ":" + point.lng : "");
       if (!logisticsMap) {
         logisticsMap = leaflet.map(container);
         leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -2521,7 +2524,7 @@
       }
       logisticsMap.invalidateSize({ pan:false });
       if (centerKey !== mapCenterKey) {
-        logisticsMap.setView(point || [-14.24, -51.93], point ? (source === "cep" ? 14 : 16) : 4);
+        logisticsMap.setView(point || [-14.24, -51.93], point ? (savedPoint ? 16 : 14) : 4);
         mapCenterKey = centerKey;
       }
       areaLayers.clearLayers();
@@ -2547,7 +2550,7 @@
         tileFailure ? "Algumas ruas do mapa não carregaram." :
         "Desenhe o contorno de um bairro para definir onde a taxa vale. Em áreas sobrepostas, vale a menor taxa.";
       if (!drawing && !geographicDeliveryEnabled()) status.textContent += " Ao salvar a primeira área, o checkout passa a usar as demarcações do mapa.";
-      if (!drawing && source === "device") status.textContent = "Mapa aberto na localização deste aparelho. Confira o endereço e use Ajustar ponto da loja para salvá-lo. " + status.textContent;
+      if (!drawing && !savedPoint && point) status.textContent = "Centro aproximado pelo CEP da loja. Use Ajustar ponto da loja para salvar o endereço exato. " + status.textContent;
     }
     function updateDeliveryDrawingControls() {
       const ready = !!mapCenterKey && mapCenterKey.startsWith(mapStoreKey);
