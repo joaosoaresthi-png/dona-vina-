@@ -1343,7 +1343,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, getDocs, query, where, orderBy, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    import { getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, onSnapshot, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAsW-nxExFbZNml6StIAScnXbA8vhjQv0g",
@@ -2529,7 +2529,7 @@
       const { subtotal, fee, discount, total } = calcCartTotals();
       if (payment === "Dinheiro" && changeFor > 0 && changeFor < total) { showToast("O valor para troco precisa ser igual ou maior que o total.", "warning"); return; }
       const newOrder = {
-        id: "PED-" + Math.floor(1000 + Math.random() * 9000),
+
         customerName: name, customerPhone: phone, type: cartDeliveryMode,
         address: fullAddress, deliveryCep: zone ? formatCep(cep) : "", deliveryNeighborhood: zone?.name || neighborhood,
         ...(cartDeliveryMode === "delivery" && customerDeliveryPoint() ? { deliveryPoint:customerDeliveryPoint() } : {}),
@@ -2543,7 +2543,7 @@
       submitButton.disabled = true;
       submitButton.textContent = "Enviando pedido…";
       try {
-        const orderRef = await addDoc(collection(db, "stores", currentSlug, "orders"), newOrder);
+        const orderRef = await saveNumberedOrder(newOrder, "PED");
         if (currentStore.whatsapp?.provider === "railway_bridge" && currentStore.whatsapp?.apiUrl) {
           const base = currentStore.whatsapp.apiUrl.trim().replace(/\/+$/, "");
           fetch(`${base}/api/stores/${encodeURIComponent(currentSlug)}/orders/${encodeURIComponent(orderRef.id)}/confirmation`, { method: "POST" })
@@ -2573,6 +2573,24 @@
         document.getElementById("cart-success-screen").classList.remove("hidden");
       } catch (e) { showToast("Não foi possível registrar o pedido. Confira sua conexão e tente novamente.", "error"); }
       finally { isSubmittingCustomerOrder = false; submitButton.disabled = false; submitButton.textContent = "Finalizar pedido"; }
+    }
+
+    async function saveNumberedOrder(order, prefix) {
+      const counter = doc(db, "stores", currentSlug, "orderCounters", prefix);
+      const ref = doc(collection(db, "stores", currentSlug, "orders"));
+      order.id = await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(counter);
+        const last = snapshot.exists() ? snapshot.data().last : 0;
+        if (!Number.isSafeInteger(last) || last < 0 || !Number.isSafeInteger(last + 1)) {
+          throw new Error("Contador de pedidos inválido.");
+        }
+        const next = last + 1;
+        const id = prefix + "-" + String(next).padStart(4, "0");
+        transaction.set(counter, { last: next });
+        transaction.set(ref, { ...order, id });
+        return id;
+      });
+      return ref;
     }
 
     async function handleAdminLogin(e) {
@@ -4081,8 +4099,8 @@
       if (!Number.isFinite(fee) || fee < 0) { showToast("Informe uma taxa de entrega válida.", "warning"); return; }
       const discount = parseFloat(document.getElementById("pdv-discount").value || 0);
       const total = Math.max(0, sub + fee - discount);
-      const order = { id: "PDV-" + Math.floor(1000 + Math.random() * 9000), customerName: name, customerPhone: phone || "Balcão", type, address, payment, items: structuredClone(pdvCart), subtotal: sub, fee, discount, total, status: "preparo", createdAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), createdTimestamp: Date.now() };
-      const docRef = await addDoc(collection(db, "stores", currentSlug, "orders"), order);
+      const order = { customerName: name, customerPhone: phone || "Balcão", type, address, payment, items: structuredClone(pdvCart), subtotal: sub, fee, discount, total, status: "preparo", createdAt: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }), createdTimestamp: Date.now() };
+      const docRef = await saveNumberedOrder(order, "PDV");
       order.firestoreId = docRef.id;
       if (sendWa && phone) await dispatchWhatsAppMessage(phone, `Olá *${order.customerName}*! Pedido *${order.id}* registrado na *${currentStore.name}*! Total: ${formatBRL(order.total)}.`, false, true);
       clearPdvCart();
