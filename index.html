@@ -361,9 +361,11 @@
     .tenant-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
 
     @media print {
-      body * { visibility: hidden; }
-      #print-area, #print-area * { visibility: visible; }
-      #print-area { position: fixed; left: 0; top: 0; width: 80mm; font-family: monospace; font-size: 12px; color: #000; background: #fff; padding: 8px; }
+      @page { margin: 0; }
+      body { margin: 0; height: auto; overflow: visible; background: white; }
+      body > :not(#print-area) { display: none !important; }
+      #print-area { position: static; width: 72mm; max-width: 100%; box-sizing: border-box; padding: 2mm; font: 15px/1.3 monospace; color: #000; background: #fff; overflow-wrap: anywhere; }
+      #print-area .receipt-item { break-inside: avoid; margin-bottom: 5px; }
     }
     @media (max-width: 960px) {
       .admin-sidebar { position: static; width: 100%; flex-direction: row; flex-wrap: wrap; padding: 12px; }
@@ -3917,9 +3919,10 @@
     function printOrderObject(o) {
       if (!o) return;
       const p = document.getElementById("print-area");
+      if (!p.classList.contains("hidden")) return;
       p.classList.remove("hidden");
       p.innerHTML = `
-        <div style="text-align:center;font-weight:bold;font-size:14px;">${currentStore.name}</div>
+        <div style="text-align:center;font-weight:bold;font-size:18px;">${currentStore.name}</div>
         <div style="text-align:center;">Pedido ${escapeHtml(o.id)} • ${o.createdAt || ""}</div>
         <hr/>
         <div><strong>Cliente:</strong> ${escapeHtml(o.customerName)}</div>
@@ -3928,10 +3931,10 @@
         <div><strong>End:</strong> ${escapeHtml(o.address)}</div>
         <hr/>
         ${(o.items || []).map(i => `
-          <div style="margin-bottom:4px;">
+          <div class="receipt-item">
             <div><strong>${escapeHtml(i.qty)}x ${escapeHtml(i.name)}</strong> - ${formatBRL(i.unitPrice * i.qty)}</div>
-            ${i.optionsText ? `<div style="font-size:11px;">+ ${escapeHtml(i.optionsText)}</div>` : ""}
-            ${i.notes ? `<div style="font-size:11px;">Obs: ${escapeHtml(i.notes)}</div>` : ""}
+            ${i.optionsText ? `<div style="font-size:14px;">+ ${escapeHtml(i.optionsText)}</div>` : ""}
+            ${i.notes ? `<div style="font-size:14px;">Obs: ${escapeHtml(i.notes)}</div>` : ""}
           </div>`).join("")}
         <hr/>
         <div>Subtotal: ${formatBRL(o.subtotal)}</div>
@@ -3939,7 +3942,7 @@
         ${o.discount > 0 ? `<div>Desconto: -${formatBRL(o.discount)}</div>` : ""}
         <div>Pagamento: ${escapeHtml(o.payment)}</div>
         ${o.changeFor ? `<div>Troco para: ${formatBRL(o.changeFor)}</div>` : ""}
-        <div style="font-weight:bold;font-size:14px;margin-top:4px;">TOTAL: ${formatBRL(o.total)}</div>
+        <div style="font-weight:bold;font-size:18px;margin-top:4px;">TOTAL: ${formatBRL(o.total)}</div>
       `;
       setTimeout(() => {
         window.print();
