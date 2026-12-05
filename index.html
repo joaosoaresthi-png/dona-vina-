@@ -2576,20 +2576,23 @@
     }
 
     async function saveNumberedOrder(order, prefix) {
-      const counter = doc(db, "stores", currentSlug, "orderCounters", prefix);
-      const ref = doc(collection(db, "stores", currentSlug, "orders"));
-      order.id = await runTransaction(db, async transaction => {
-        const snapshot = await transaction.get(counter);
-        const last = snapshot.exists() ? snapshot.data().last : 0;
-        if (!Number.isSafeInteger(last) || last < 0 || !Number.isSafeInteger(last + 1)) {
-          throw new Error("Contador de pedidos inválido.");
-        }
-        const next = last + 1;
-        const id = prefix + "-" + String(next).padStart(4, "0");
-        transaction.set(counter, { last: next });
-        transaction.set(ref, { ...order, id });
-        return id;
-      });
+      const store = currentSlug;
+      const ref = doc(collection(db, "stores", store, "orders"));
+      const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+      const proof = hex(crypto.getRandomValues(new Uint8Array(32)));
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(proof));
+      order.id = prefix + "-" + ref.id;
+      await setDoc(ref, { ...order, numberingPrefix: prefix, numberingHash: hex(new Uint8Array(digest)) });
+      try {
+        const response = await fetch("/api/order-number", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ store, key: ref.id, proof }), signal: AbortSignal.timeout(10000)
+        });
+        if (!response.ok) throw new Error();
+        order.id = (await response.json()).id;
+      } catch {
+        showToast("Pedido salvo. A numeração sequencial não pôde ser confirmada.", "warning");
+      }
       return ref;
     }
 
@@ -4082,7 +4085,23 @@
       if (document.getElementById("pdv-payment").value === "Dinheiro" && changeFor > total) { res.textContent = `Troco: ${formatBRL(changeFor - total)}`; res.classList.remove("hidden"); }
       else res.classList.add("hidden");
     }
+    let pdvSaving = false;
     async function submitPdvOrder(sendWa, autoPrint = false) {
+      if (pdvSaving) return;
+      pdvSaving = true;
+      const button = document.querySelector('button[onclick^="submitPdvOrder"]');
+      if (button) button.disabled = true;
+      try {
+        await registerPdvOrder(sendWa, autoPrint);
+      } catch (error) {
+        showToast("Falha no PDV: " + (error?.code || error?.message || "verifique a conexão"), "error");
+      } finally {
+        pdvSaving = false;
+        if (button) button.disabled = false;
+      }
+    }
+
+    async function registerPdvOrder(sendWa, autoPrint) {
       if (!pdvCart.length) { showToast("Adicione itens ao PDV.", "warning"); return; }
       const name = document.getElementById("pdv-name").value.trim() || "Cliente Balcão";
       const phone = document.getElementById("pdv-phone").value.trim();
